@@ -42,9 +42,9 @@ records the verified interpreter. Native installation is user-wide by default:
 | OpenCode V2 | `"plugins": ["luminary-memory-opencode@X"]` in user config |
 
 `X` is a coordinated, available Python/npm release, not a literal argument.
-OpenCode uses plural **`plugins`**. Native package installation alone never
-downloads Python or installs the Python memory engine. A failed native install
-is an error, not a reason to silently switch to copied adapters.
+OpenCode uses plural **`plugins`**. Native package installation provisions the
+managed bridge on first use. A failed native install is an error, not a reason
+to silently switch to copied adapters.
 
 ### Options and scope
 

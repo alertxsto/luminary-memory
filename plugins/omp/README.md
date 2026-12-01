@@ -27,7 +27,8 @@ curl -fsSL https://raw.githubusercontent.com/alertxsto/luminary-memory/main/inst
 
 The installer provisions a uv-managed Python 3.12 bridge and uses native
 `omp plugin install luminary-memory-omp@X` user-wide, with a matching available
-release `X`. Native package installation alone never provisions Python.
+release `X`. Native package installation also provisions the managed bridge on
+first use.
 omp supplies its embedded Bun runtime; no separate Bun installation is needed.
 See the [full install guide](https://github.com/alertxsto/luminary-memory/blob/main/docs/install.md)
 for selected-agent options and the unreleased/public-artifact boundary.
@@ -42,7 +43,8 @@ export LUMINARY_PYTHON=/absolute/path/to/venv/bin/python
 omp plugin install luminary-memory-omp@0.3.4
 ```
 
-No npm install script installs Python. The explicit copied adapter,
+No npm install script installs Python; the adapter provisions the managed
+bridge on first use. The explicit copied adapter,
 `luminary-memory hook install omp` (project) or with `--global` (user), is an
 advanced alternative, never the managed installer's silent fallback.
 

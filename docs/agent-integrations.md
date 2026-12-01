@@ -63,7 +63,7 @@ irm https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.ps1
 curl -fsSL https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.sh | sh
 ```
 
-The **installer**, not native npm installation, provisions a uv-managed Python
+The **installer** provisions a uv-managed Python
 3.12 bridge under `~/.luminary/venvs/<version>` and uv under `~/.luminary/bin`.
 It validates runtime version/capabilities and installs matching native packages,
 user-wide by default. No manual venv/interpreter export or persistent

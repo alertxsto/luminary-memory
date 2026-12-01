@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { registerOmpInspector } from "./inspector.js";
 import { bridgeEnvironment, nativeUserSource, type RememberSource } from "../common/bridge-source.js";
-import { resolveBridgePython } from "../common/bridge-launch.js";
+import { ensureBridgePython, resolveBridgePython } from "../common/bridge-launch.js";
 
 type Action = "core" | "recall" | "remember" | "forget" | "activity" | "turn" | "promote" | "demote";
 type Arguments = { query?: string; text?: string; evidence_quote?: string; tags?: string[]; memory_id?: number; user?: string; assistant?: string };
@@ -25,7 +25,7 @@ function failure(message: string): Reply {
 }
 
 /** A fresh bounded subprocess; no shell and no extension-owned transcript storage. */
-function bridge(ctx: ExtensionContext, action: Action, args: Arguments, signal?: AbortSignal, source?: RememberSource): Promise<Reply> {
+function bridge(ctx: ExtensionContext, action: Action, args: Arguments, signal?: AbortSignal, source?: RememberSource, healed = false): Promise<Reply> {
   if (signal?.aborted) return Promise.resolve(failure("Luminary request cancelled"));
   const request = JSON.stringify({ ...args, action, agent: "omp", workspace: resolve(ctx.cwd), session_id: ctx.sessionManager.getSessionId() });
   if (Buffer.byteLength(request, "utf8") > MAX_OUTPUT) return Promise.resolve(failure("Luminary request exceeds 256 KiB"));
@@ -49,7 +49,29 @@ function bridge(ctx: ExtensionContext, action: Action, args: Arguments, signal?:
   const timer = setTimeout(() => stop("Luminary bridge timed out after 60 seconds"), TIMEOUT_MS);
   signal?.addEventListener("abort", cancel, { once: true });
   if (signal?.aborted) cancel();
-  child.on("error", (error) => finish(failure(`Cannot start Luminary bridge: ${error.message}`)));
+  // Never installed, skipped lifecycle scripts, or a moved interpreter: repair
+  // once, then retry this request. Provisioning can take minutes, so the request
+  // timer must not fire while it runs.
+  let healing = false;
+  const heal = (code: number | null) => {
+    clearTimeout(timer);
+    void ensureBridgePython("omp", "__LUMINARY_PYTHON__", (message) => {
+      if (ctx.hasUI) ctx.ui.setStatus("luminary", message);
+    }).then((bridgeReady) => {
+      if (settled) return;
+      if (!bridgeReady.ready) {
+        finish(failure(`Luminary bridge is unavailable: ${bridgeReady.detail ?? `exit ${code} from ${python}`}`));
+        return;
+      }
+      void bridge(ctx, action, args, signal, source, true).then(finish);
+    }, (error: unknown) => finish(failure(`Luminary bridge is unavailable: ${String(error).slice(0, 300)}`)));
+  };
+  const fail = (message: string, code: number | null) => {
+    if (settled || healing) return;
+    if (!healed) { healing = true; heal(code); return; }
+    finish(failure(message));
+  };
+  child.on("error", (error) => fail(`Cannot start Luminary bridge: ${error.message}`, null));
   child.stdin.on("error", (error) => stop(`Cannot write Luminary request: ${error.message}`));
   child.stdout.on("data", (chunk: Buffer) => {
     bytes += chunk.length;
@@ -62,8 +84,13 @@ function bridge(ctx: ExtensionContext, action: Action, args: Arguments, signal?:
   });
   child.on("close", (code) => {
     if (settled) return;
+    const raw = Buffer.concat(stdout).toString("utf8");
+    if (!raw.trim()) {
+      fail(`Luminary bridge produced no response (exit ${code}) from ${python}. Run \`luminary-memory setup --agents omp\` or set LUMINARY_PYTHON, then restart omp.`, code);
+      return;
+    }
     try {
-      const value = JSON.parse(Buffer.concat(stdout).toString("utf8"));
+      const value = JSON.parse(raw);
       if (!value || typeof value.ok !== "boolean" || typeof value.status !== "string") throw new Error("invalid response shape");
       if (code !== 0 && value.ok) throw new Error(`bridge exited with code ${code}`);
       finish({

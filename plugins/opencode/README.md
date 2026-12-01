@@ -30,9 +30,8 @@ Linux / macOS:
 curl -fsSL https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.sh | sh
 ```
 
-The **installer**, not native package installation, provisions a uv-managed
-Python 3.12 bridge and registers a matching available native package in user
-config by default. `--project` uses the project's OpenCode config instead.
+The **installer** provisions a uv-managed Python 3.12 bridge and registers a
+matching available native package in user config by default. `--project` uses the project's OpenCode config instead.
 No manual interpreter export is needed for managed setup.
 See the [full install guide](https://github.com/alertxsto/luminary-memory/blob/main/docs/install.md)
 for options and the unreleased/public-artifact boundary.
@@ -53,8 +52,8 @@ Merge the matching package into existing user `opencode.json`/`opencode.jsonc`:
 ```
 
 V2 uses plural **`plugins`**, not V1's singular `plugin`. The host provides the
-SDK and Effect runtime; the bundle keeps them external. Native packages have
-no Python downloader or npm postinstall bootstrap. There is no
+SDK and Effect runtime; the bundle keeps them external. Native packages provision
+the managed bridge on first use instead of running an npm postinstall. There is no
 `npx luminary-memory-opencode setup` CLI.
 For manual installation set `LUMINARY_PYTHON` in the **server's environment**,
 including for clients connected to a remote server.

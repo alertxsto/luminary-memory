@@ -94,7 +94,7 @@ Linux / macOS:
 curl -fsSL https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.sh | sh
 ```
 
-The **installer**, not native npm package installation, provisions a uv-managed
+The **installer** provisions a uv-managed
 Python 3.12 bridge under `~/.luminary/venvs/<version>`, with tooling under
 `~/.luminary/bin`. It validates the bridge and registers matching native
 packages user-wide by default: `pi install npm:luminary-memory-pi@X`,

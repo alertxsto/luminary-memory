@@ -78,16 +78,18 @@ for (const { agent, directory, source } of packages) {
   const destination = join(directory, "dist");
   await rm(destination, { recursive: true, force: true });
   await mkdir(destination, { recursive: true });
-  await build({
+  const config = {
     entryPoints: agent === "opencode" ? {
       index: source,
       rpc: join(dirname(source), "rpc.ts"),
       tui: join(dirname(source), "tui.tsx"),
-    } : agent === "pi" ? {
-      index: source,
-      // Runs as the package postinstall so one command provisions the bridge.
       bootstrap: join(root, "src", "luminary_memory", "integrations", "assets", "common", "bootstrap.ts"),
-    } : { index: source },
+    } : {
+      index: source,
+      // Shipped beside index.js so the adapter can provision the bridge on
+      // first use when npm skipped lifecycle scripts.
+      bootstrap: join(root, "src", "luminary_memory", "integrations", "assets", "common", "bootstrap.ts"),
+    },
     outdir: destination,
     bundle: true,
     packages: "external",
@@ -98,7 +100,8 @@ for (const { agent, directory, source } of packages) {
     // Avoid leaking a maintainer's absolute source path into published artifacts.
     minifyWhitespace: true,
     plugins: [solidTransform],
-  });
+  };
+  await build(config);
   if (agent === "opencode") {
     // Preserve compiler diagnostics without corrupting `npm pack --json` stdout.
     await buildGui({
@@ -112,8 +115,8 @@ for (const { agent, directory, source } of packages) {
   const resources = join(root, "src", "luminary_memory", "integrations", "assets", "compiled", agent);
   await mkdir(resources, { recursive: true });
   const artifacts = agent === "opencode"
-    ? ["index.js", "rpc.js", "tui.js", "gui-experimental.cjs"]
-    : agent === "pi" ? ["index.js", "bootstrap.js"] : ["index.js"];
+    ? ["index.js", "rpc.js", "tui.js", "bootstrap.js", "gui-experimental.cjs"]
+    : ["index.js", "bootstrap.js"];
   for (const name of artifacts) {
     await copyFile(join(destination, name), join(resources, name));
   }

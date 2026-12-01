@@ -11,7 +11,7 @@ import { LuminaryConsole } from "./rpc.js"
 import { createInspectorTransport } from "../common/inspector-transport.js"
 import type { ConsoleResult } from "../common/console-contract.js"
 import { bridgeEnvironment, nativeUserSource, type RememberSource } from "../common/bridge-source.js"
-import { resolveBridgePython } from "../common/bridge-launch.js"
+import { ensureBridgePython, resolveBridgePython } from "../common/bridge-launch.js"
 
 type Reply = {
   ok: boolean
@@ -50,7 +50,7 @@ function failure(reason: string, message: string, status = "error"): Reply {
   return { ok: status === "skipped", status, reason, message, context: "", memories: [], stored: 0, deleted: 0 }
 }
 
-function bridge(request: Record<string, unknown>, native: { workspace: string; sessionID: string }, timeout: number, signal?: AbortSignal, source?: RememberSource): Promise<Reply> {
+function bridge(request: Record<string, unknown>, native: { workspace: string; sessionID: string }, timeout: number, signal?: AbortSignal, source?: RememberSource, healed = false): Promise<Reply> {
   const payload = JSON.stringify(request)
   if (Buffer.byteLength(payload) > MAX_INPUT_BYTES) {
     return Promise.resolve(failure("input_limit", "Luminary request exceeds the bridge input limit."))
@@ -81,6 +81,23 @@ function bridge(request: Record<string, unknown>, native: { workspace: string; s
     const timer = setTimeout(() => finish(failure("timeout", "Luminary bridge timed out; operation outcome may be unknown."), true), timeout)
     signal?.addEventListener("abort", abort, { once: true })
     if (signal?.aborted) abort()
+    // A missing interpreter or a skipped npm lifecycle script must not leave the
+    // plugin broken forever: provision once, then retry this request. Provisioning
+    // is slower than the request timeout, so the timer must not run during it.
+    let healing = false
+    const heal = (detail: string) => {
+      clearTimeout(timer)
+      void ensureBridgePython("opencode", INSTALLED_PYTHON).then((ready) => {
+        if (settled) return
+        if (!ready.ready) { finish(failure("unavailable", `Luminary bridge is unavailable: ${ready.detail ?? detail}`)); return }
+        void bridge(request, native, timeout, signal, source, true).then((reply) => finish(reply))
+      }, (error: unknown) => finish(failure("unavailable", `Luminary bridge is unavailable: ${String(error).slice(0, 300)}`)))
+    }
+    const fail = (reply: Reply, detail: string) => {
+      if (settled || healing) return
+      if (!healed) { healing = true; heal(detail); return }
+      finish(reply, true)
+    }
     const consume = (chunk: Buffer, keep: boolean) => {
       if (settled) return
       bytes += chunk.length
@@ -92,10 +109,10 @@ function bridge(request: Record<string, unknown>, native: { workspace: string; s
     // Count stderr towards the bound, but never log or expose potentially sensitive diagnostics.
     child.stderr.on("data", (chunk: Buffer) => consume(chunk, false))
     child.stdin.on("error", () => finish(failure("stdin_error", "Unable to send the Luminary bridge request."), true))
-    child.on("error", () => finish(failure("unavailable", "Luminary Python bridge could not be started."), true))
+    child.on("error", () => fail(failure("unavailable", "Luminary Python bridge could not be started."), "could not be started"))
     child.on("close", (code) => {
       if (settled) return
-      if (code !== 0) return finish(failure("bridge_exit", "Luminary bridge failed; no successful operation is claimed."))
+      if (code !== 0) return fail(failure("bridge_exit", "Luminary bridge failed; no successful operation is claimed."), `exit ${code}`)
       try {
         const reply = JSON.parse(Buffer.concat(chunks).toString("utf8"))
         if (!reply || typeof reply !== "object" || typeof reply.ok !== "boolean" || typeof reply.status !== "string") {

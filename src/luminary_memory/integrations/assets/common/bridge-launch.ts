@@ -47,10 +47,11 @@ function probeAsync(python: string): Promise<boolean> {
   return promise
 }
 
-function runBootstrap(script: string, onProgress?: (message: string) => void): Promise<string> {
+function runBootstrap(script: string, agent: string, onProgress?: (message: string) => void): Promise<string> {
   const { promise, resolve } = Promise.withResolvers<string>()
   onProgress?.("Luminary: preparing the Python bridge")
-  const child = spawn(process.execPath, [script], {
+  // The agent argument routes the bridge record this run writes.
+  const child = spawn(process.execPath, [script, agent], {
     stdio: ["ignore", "ignore", "pipe"],
     windowsHide: true,
   })
@@ -96,7 +97,7 @@ export function ensureBridgePython(
     const fallback = `${resolved} cannot import luminary-memory; run \`luminary-memory setup --agents ${agent}\` or set LUMINARY_PYTHON`
     const script = fileURLToPath(new URL("bootstrap.js", import.meta.url))
     if (!existsSync(script)) return { python: resolved, ready: false, detail: fallback }
-    const diagnostics = await runBootstrap(script, onProgress)
+    const diagnostics = await runBootstrap(script, agent, onProgress)
     const after = resolveBridgePython(agent, installed)
     if (await probeAsync(after)) return { python: after, ready: true }
     return { python: after, ready: false, detail: diagnostics || fallback }
