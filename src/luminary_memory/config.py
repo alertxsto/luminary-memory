@@ -194,11 +194,14 @@ DEFAULT_EMBEDDING_DIM = EMBEDDING_MODEL_DIMS[DEFAULT_EMBEDDING_MODEL]
 # For bge-small-en 0.635 is its midpoint: the highest confident wrong answer
 # (0.5991) stays out and the lowest correct answer (0.6439) stays in.
 #
-# The multilingual model's bands overlap (0.3697-0.4467), so no floor separates
-# them perfectly. 0.39 keeps every no-answer case out and keeps 19 of 21
-# answer-bearing cases in; the two it drops are the weakest paraphrases, which
-# the lexical and graph strategies still reach. Raising it trades recall for
-# precision, lowering it does the reverse.
+# The multilingual model's bands overlap, so no floor separates them. 0.39 sits
+# inside that overlap: on the micro fixture every no-answer row stays below it,
+# but the extended fixture's sixteen extra background memories raise the best
+# unrelated row to 0.4467, above the floor and above the weakest correct
+# paraphrase (0.4035). Raising the floor far enough to exclude that row would
+# drop correct answers, so this is a choice about which error to prefer, not a
+# constant to tune. Re-measure with ``scripts/measure-embedding-floor.py``
+# before changing it; do not read 0.39 as "rejects every no-answer case".
 #
 # Any model without a measured floor keeps the conservative default, so an
 # unmeasured model can only abstain more, never answer more.

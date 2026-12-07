@@ -179,3 +179,115 @@ def test_multilingual_floor_answers_a_paraphrase_the_english_floor_rejects(tmp_p
         assert [memory.content for memory in result.memories] == [FACT]
     finally:
         client.close()
+
+
+# --- Consumer-visible regressions from the measured gold fixtures -----------
+#
+# These pin *which memories come back*, not a score formula: the vectors below
+# are the cosines the real default model actually produces on
+# ``benchmarks/gold_*.jsonl`` (measured 2026-12-07, revision 4ee8d06). The
+# fixture run itself is excluded from the unit suite because it needs the ONNX
+# model; these keep the same decisions covered deterministically.
+
+DEPLOY_FACT = "Project Luminary deploy target is production."
+DARK_MODE = "User prefers dark mode for the dashboard."
+LANGUAGE_PREF = "User prefers Indonesian explanations with concise bullet points."
+COFFEE = "The office has a coffee machine on the second floor."
+
+
+def _multi_vector_client(tmp_path, model: str, vectors: dict[str, list[float]],
+                         query_vectors: dict[str, list[float]]) -> MemoryClient:
+    engine = _CalibratedEngine({**vectors, **query_vectors}, default=_unit(0.0, 0.0, 0.0, 1.0))
+    settings = Settings(
+        db_path=str(tmp_path / "multi.db"),
+        embedding_model=model,
+        strict_recall=True,
+        evidence_required=True,
+        rule_auto_replace=False,
+    )
+    return MemoryClient(settings=settings, engine=engine)
+
+
+def test_latest_only_paraphrase_keeps_the_current_deploy_fact_visible(tmp_path):
+    # Measured cosines on the micro fixture: "Current deployment destination"
+    # scores 0.5132 against the current deploy fact, 0.1946 against an
+    # unrelated row. A previous global 0.78 floor dropped the fact; the
+    # model-scoped 0.39 floor keeps it and abstains on the unrelated row.
+    client = _multi_vector_client(
+        tmp_path,
+        model="sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+        vectors={
+            DEPLOY_FACT.casefold(): _unit(1.0),
+            COFFEE.casefold(): _unit(0.0, 1.0),
+        },
+        query_vectors={
+            # 0.5132 to the fact, 0.1946 to the coffee row: unit() normalizes,
+            # so the ratio, not the raw magnitude, sets both cosines.
+            "current deployment destination": _unit(0.5132, 0.1946, 0.8353),
+        },
+    )
+    try:
+        client.ingest(DEPLOY_FACT, source="runbook", evidence_quote=DEPLOY_FACT)
+        client.ingest(COFFEE, source="facilities", evidence_quote=COFFEE)
+
+        result = client.recall("Current deployment destination", strict=True)
+
+        assert result.status == "ok"
+        assert [memory.content for memory in result.memories] == [DEPLOY_FACT]
+        assert 0.0 <= result.confidence <= 1.0
+    finally:
+        client.close()
+
+
+def test_preference_question_returns_the_dark_mode_fact(tmp_path):
+    # Measured 0.4923 against the dark-mode preference and 0.2567 against the
+    # Indonesian-language preference — the two are close on surface wording but
+    # only one answers "what display theme".
+    client = _multi_vector_client(
+        tmp_path,
+        model="sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+        vectors={
+            DARK_MODE.casefold(): _unit(1.0),
+            LANGUAGE_PREF.casefold(): _unit(0.0, 1.0),
+        },
+        query_vectors={
+            "what display theme does the user prefer": _unit(0.4923, 0.2567, 0.8321),
+        },
+    )
+    try:
+        client.ingest(DARK_MODE, source="user", evidence_quote=DARK_MODE)
+        client.ingest(LANGUAGE_PREF, source="user", evidence_quote=LANGUAGE_PREF)
+
+        result = client.recall("What display theme does the user prefer?", strict=True)
+
+        assert result.status == "ok"
+        assert DARK_MODE in [memory.content for memory in result.memories]
+    finally:
+        client.close()
+
+
+def test_unanswerable_question_abstains_at_the_measured_top_score(tmp_path):
+    # The negative half of the same fixture pair: "What is the office WiFi
+    # password?" has no in-scope answer, and its best row scores 0.3528 — below
+    # the 0.39 floor, so strict recall must abstain with no returned facts.
+    client = _multi_vector_client(
+        tmp_path,
+        model="sentence-transformers/paraphrase-multilingual-mpnet-base-v2",
+        vectors={
+            COFFEE.casefold(): _unit(1.0),
+            DEPLOY_FACT.casefold(): _unit(0.0, 1.0),
+        },
+        query_vectors={
+            "what is the office wifi password": _unit(0.3528, 0.2174, 0.9102),
+        },
+    )
+    try:
+        client.ingest(COFFEE, source="facilities", evidence_quote=COFFEE)
+        client.ingest(DEPLOY_FACT, source="runbook", evidence_quote=DEPLOY_FACT)
+
+        result = client.recall("What is the office WiFi password?", strict=True)
+
+        assert result.status == "abstain"
+        assert result.memories == []
+    finally:
+        client.close()

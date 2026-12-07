@@ -1,5 +1,31 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+
+- Recall documentation now reports the measured default-model behaviour
+  instead of a floor claim that the fixtures do not support. On the micro
+  fixture the multilingual default answers recall@10 `0.85` with
+  `wrong_hit_rate` `0.00`; the extended fixture returns `0.83` with `0.17`,
+  and two of its three no-answer cases return a row. The answer-bearing and
+  no-answer cosine bands overlap for this model (`0.3697`–`0.8810` against
+  `0.2178`–`0.4467`), so the `0.39` floor is not a universal no-answer guard.
+  `scripts/measure-embedding-floor.py` reproduces the measurement.
+
+- Added consumer-visible regression tests for the two paraphrases this release
+  was about: "Current deployment destination" keeps the current deploy fact,
+  and "What display theme does the user prefer?" returns the dark-mode
+  preference, both at the cosines the real default model produces.
+
+### Known limitation
+
+- `release_paraphrase` in the extended fixture ("Where does a deploy go after
+  review?") still ranks three release-process rows above the deploy fact
+  (`0.4701`/`0.4747`/`0.6389` against `0.3584`). Four pinned cross-encoder
+  rerankers keep the same order, so this is an embedding-model limit rather
+  than a fusion or threshold defect. It is not closed by this change.
+
 ## [0.3.5] - 2026-11-15
 
 Coordinated Python and native-plugin release from one source revision.
