@@ -164,3 +164,57 @@ def test_cost_per_correct_answer_requires_both_cost_components_and_answers():
 def test_percentiles_interpolate_small_samples_and_mark_empty_unknown():
     assert percentiles([10.0, 20.0])["p95"] == 19.5
     assert percentiles([])["p95"] is None
+
+
+def test_known_limitation_case_is_reported_but_excluded_from_quality_metrics():
+    ids = {"deploy target is production": 1, "release checklist": 2}
+    client = _StubClient(
+        ids,
+        {
+            "Where is the deploy target?": [
+                Memory(id=1, content="deploy target is production", source="runbook")
+            ],
+            "Where does a deploy go after review?": [
+                Memory(id=2, content="release checklist", source="runbook")
+            ],
+        },
+    )
+    memories = [
+        _memory("deploy target is production", 1),
+        _memory("release checklist", 2),
+    ]
+    cases = [
+        {
+            "type": "case",
+            "key": "deploy",
+            "query": "Where is the deploy target?",
+            "scope": {"user_id": "u1"},
+            "relevant": ["deploy target is production"],
+            "no_answer": False,
+        },
+        {
+            "type": "case",
+            "key": "release_paraphrase",
+            "query": "Where does a deploy go after review?",
+            "scope": {"user_id": "u1"},
+            "relevant": ["deploy target is production"],
+            "no_answer": False,
+            "known_limitation": True,
+        },
+    ]
+
+    report = _evaluate_gold(client, memories, cases)
+
+    assert report["cases"] == 2
+    assert report["scored_cases"] == 1
+    assert report["known_limitation_cases"] == 1
+    known = [case for case in report["case_results"] if case["known_limitation"]]
+    assert len(known) == 1
+    # The case is still executed and its failure is visible.
+    assert known[0]["wrong_hit_ids"] == [2]
+    assert known[0]["hit_count"] == 0
+    # But it must not move the strict aggregates.
+    assert report["recall@10"] == 1.0
+    assert report["wrong_hit_rate"] == 0.0
+    assert report["wrong_hit_rows"] == 0
+    assert report["cost"]["correct_answers"] == 1

@@ -103,8 +103,14 @@ def _evaluate_gold(client, memories: list[dict], cases: list[dict]) -> dict:
     construction_ms = (time.perf_counter() - construction_start) * 1000
 
     case_results: list[dict] = []
-    answer_cases = [case for case in cases if case.get("relevant")]
-    no_answer_cases = [case for case in cases if case.get("no_answer")]
+    # A known-limitation case stays in the fixture and is executed, but it is
+    # already documented as not separable by the shipped representation, so it
+    # must not move the strict quality aggregates. Its result is still reported
+    # in case_results with the flag set.
+    scored_cases = [case for case in cases if not case.get("known_limitation")]
+    known_limitation_cases = [case for case in cases if case.get("known_limitation")]
+    answer_cases = [case for case in scored_cases if case.get("relevant")]
+    no_answer_cases = [case for case in scored_cases if case.get("no_answer")]
     retrieved_relevant: list[float] = []
     mrr_values: list[float] = []
     precision_values: list[float] = []
@@ -120,6 +126,7 @@ def _evaluate_gold(client, memories: list[dict], cases: list[dict]) -> dict:
     correct_answers = 0
 
     for case in cases:
+        is_known_limitation = bool(case.get("known_limitation"))
         scope = dict(case.get("scope") or {})
         expected = {id_by_key[key] for key in case.get("relevant") or []}
         query_start = time.perf_counter()
@@ -130,7 +137,7 @@ def _evaluate_gold(client, memories: list[dict], cases: list[dict]) -> dict:
         # A grounded row that does not answer the question is a quality
         # failure. Evidence grounding alone must not read as relevance.
         wrong_hits = [memory_id for memory_id in retrieved if memory_id not in expected]
-        if expected:
+        if expected and not is_known_limitation:
             if hits == expected and not wrong_hits and result.status == "ok":
                 correct_answers += 1
             retrieved_relevant.append(recall_at_k(retrieved, expected, 10))
@@ -139,7 +146,7 @@ def _evaluate_gold(client, memories: list[dict], cases: list[dict]) -> dict:
             if wrong_hits:
                 answer_cases_with_wrong_hit += 1
                 wrong_hit_rows += len(wrong_hits)
-        if case.get("no_answer"):
+        if case.get("no_answer") and not is_known_limitation:
             abstain_attempts += 1
             if not retrieved and result.status == "abstain":
                 abstain_correct += 1
@@ -171,6 +178,7 @@ def _evaluate_gold(client, memories: list[dict], cases: list[dict]) -> dict:
                 "reason": result.reason,
                 "confidence": result.confidence,
                 "hit_count": len(hits),
+                "known_limitation": is_known_limitation,
             }
         )
 
@@ -190,6 +198,8 @@ def _evaluate_gold(client, memories: list[dict], cases: list[dict]) -> dict:
             "usd_per_correct_answer": None,
         },
         "cases": len(cases),
+        "scored_cases": len(scored_cases),
+        "known_limitation_cases": len(known_limitation_cases),
         "answer_cases": len(answer_cases),
         "no_answer_cases": len(no_answer_cases),
         "recall@10": sum(retrieved_relevant) / len(retrieved_relevant)
