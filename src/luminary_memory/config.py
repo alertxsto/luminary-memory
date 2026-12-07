@@ -197,8 +197,8 @@ DEFAULT_EMBEDDING_DIM = EMBEDDING_MODEL_DIMS[DEFAULT_EMBEDDING_MODEL]
 # The multilingual model's bands overlap, so no floor separates them. 0.39 sits
 # inside that overlap: on the micro fixture every no-answer row stays below it,
 # but the extended fixture's sixteen extra background memories raise the best
-# unrelated row to 0.4467, above the floor and above the weakest correct
-# paraphrase (0.4035). Raising the floor far enough to exclude that row would
+# unrelated row to 0.4467, above the floor and above correct paraphrases at
+# 0.4035 and 0.3697. Raising the floor far enough to exclude that row would
 # drop correct answers, so this is a choice about which error to prefer, not a
 # constant to tune. Re-measure with ``scripts/measure-embedding-floor.py``
 # before changing it; do not read 0.39 as "rejects every no-answer case".
