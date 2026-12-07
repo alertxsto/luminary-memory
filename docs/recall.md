@@ -213,11 +213,28 @@ extended fixture, one shared entity lifts an unrelated memory from `0.5436` to
 `0.8024`.
 
 Measured on the controlled gold fixtures with the real default model, this
-returns recall@10 `0.85` with `wrong_hit_rate` `0.00` on the micro fixture, and
-`0.75` with `0.08` on the extended one; all no-answer cases abstain. The floor
-is the midpoint of the measured gap between the highest confident wrong answer
-(`0.5991`) and the lowest correct answer (`0.6439`), so it leaves the same
-margin on both sides rather than being fitted to one case.
+returns recall@10 `0.85` with `wrong_hit_rate` `0.00` on the micro fixture. The
+extended fixture is harder: it returns `0.83` with `wrong_hit_rate` `0.17`, and
+two of its three no-answer cases return a row.
+
+The difference is the store, not the threshold. The multilingual model's
+answer and no-answer bands overlap: answer-bearing rows span `0.3697`–`0.8810`
+and the best in-scope row for a no-answer query spans `0.2178`–`0.4467`. On the
+micro store every no-answer row stays below the `0.39` floor; the extended
+store adds sixteen background memories, and one of them reaches `0.4467`. No
+floor separates those bands, because the same floor that excludes `0.4467` also
+excludes correct paraphrases at `0.4035` and `0.3697`. High confidence is
+therefore a property of this fixture pair, not a guarantee on an arbitrary
+store; `scripts/measure-embedding-floor.py` reproduces the measurement.
+
+`release_paraphrase` is the case that fails regardless of floor: the correct
+rows sit at `0.3584` and `0.3697`, below three distractors at `0.4701`,
+`0.4747` and `0.6389`. A cross-encoder rerank can move a candidate up the order
+but cannot make a row the embedding model puts last into the top answer; four
+pinned rerankers (ms-marco MiniLM-L6, `BAAI/bge-reranker-base`,
+`BAAI/bge-reranker-v2-m3`, jina multilingual v2) all keep the distractor above
+the answer on this question. Closing that gap needs a stronger embedding model,
+not a threshold or fusion change.
 
 
 ## Adaptive importance (v0.2.15)

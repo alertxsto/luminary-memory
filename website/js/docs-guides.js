@@ -421,11 +421,11 @@
           title: "Calibrated confidence",
           paragraphs: ["A weak signal is not evidence: one generic token match cannot answer a question the store does not cover. The cosine value that separates a real answer from a topically adjacent memory depends on the embedding model, so the semantic support floor is resolved per model rather than fixed in the library."],
           table: table("Semantic support floor", ["Model", "Floor", "Consequence"], [
-            ["paraphrase-multilingual-mpnet-base-v2 (default)", "0.39", "Lowest floor that still rejects every no-answer case"],
+            ["paraphrase-multilingual-mpnet-base-v2 (default)", "0.39", "Measured on the micro fixture; its answer and no-answer bands overlap on a denser store"],
             ["BAAI/bge-small-en-v1.5", "0.635", "Midpoint of the measured answer/no-answer gap"],
             ["any model without a measurement", "0.78", "Conservative: can only abstain more, never answer more"]
           ]),
-          tips: ["The multilingual default trades a little English recall for language coverage: 0.75 recall@10 against 0.85 for BAAI/bge-small-en-v1.5 on the gold fixtures, with the same wrong-hit rate.", "Switching LUMINARY_EMBEDDING_MODEL to an unmeasured model makes strict recall more conservative, not less.", "Re-measure before lowering a floor for a new model; the gold fixture is the reference."]
+          tips: ["The multilingual default answers recall@10 0.85 with wrong_hit_rate 0.00 on the micro fixture, but 0.83 with 0.17 on the extended one, where its answer and no-answer bands overlap. Re-measure with scripts/measure-embedding-floor.py before treating a floor as universal.", "Switching LUMINARY_EMBEDDING_MODEL to an unmeasured model makes strict recall more conservative, not less.", "Re-measure before lowering a floor for a new model; the gold fixture is the reference."]
         },
         {
           title: "Cutoff, deduplication, and budget",
