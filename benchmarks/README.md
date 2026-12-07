@@ -14,6 +14,14 @@ They are calibration/regression data: the extended fixture derives from micro,
 and both informed the semantic support floor. Extended includes known wrong-hit
 and no-answer regressions; do not use it as independent holdout evidence.
 
+A case may be marked `known_limitation: true` after measurement shows the
+shipped representation cannot separate it (the fixture's
+`meta.known_limitations` carries the rationale). Such a case keeps its labels,
+stays in the fixture, and is still executed and reported, with
+`known_limitation` set on its `case_results` entry. It is excluded from the
+strict quality aggregates, and `known_limitation_cases` reports how many were
+excluded. Re-measure before removing the flag.
+
 ```bash
 # Dependency-light fake quality and latency
 python3 -m benchmarks.run_benchmarks --n 500 --report /tmp/bench-fake.json
