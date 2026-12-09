@@ -23,8 +23,9 @@
   no passing CI run.
 - The release body is written from the CHANGELOG section of the tagged version, and
   the workflow fails if that section is missing, empty or still the bump placeholder.
-- `npm run test:plugins` now runs the pi UI and bootstrap tests, which existed but
-  were not wired into CI.
+- `npm run test:plugins` now runs the pi UI tests, which existed but were not wired
+  into CI. The pi bootstrap tests stay local-only: they need a prepared interpreter and
+  network to build a venv.
 
 ## [0.3.6] - 2026-12-10
 
