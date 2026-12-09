@@ -9,16 +9,20 @@ Use luminary-memory as a first-class **memory provider** for [Hermes Agent](http
 
 ### From the Hermes plugin catalog
 
-Once the catalog entry is merged, install without cloning anything:
+Install without cloning anything:
 
 ```bash
-hermes plugins install luminary
-hermes memory setup        # choose Luminary for this profile
+hermes plugins install luminary --yes-deps --enable
+hermes memory setup luminary   # selects Luminary, turns off native memory
 ```
 
-The catalog installs `src/luminary_memory/hermes` at a pinned commit into
-`~/.hermes/plugins/luminary` and installs `luminary-memory` into the Hermes
-interpreter. The plugin directory is self-contained: it loads both as the pip
+`--yes-deps` answers Hermes's dependency prompt so the install also works
+non-interactively (SSH, CI, containers). The catalog installs
+`src/luminary_memory/hermes` at a pinned commit into `~/.hermes/plugins/luminary`
+and installs `luminary-memory` into the Hermes interpreter. Hermes pins catalog
+entries to an exact commit by policy, so a new Luminary release reaches catalog
+users after the entry's commit is bumped; `pip install --upgrade luminary-memory`
+in the Hermes environment updates the Python side independently. The plugin directory is self-contained: it loads both as the pip
 entry point and as a standalone directory, so upgrades follow
 `hermes plugins update luminary`.
 
@@ -363,7 +367,16 @@ returns:
   transcript.
 - **`entities` / `tags`**, attached as metadata/tags for richer recall.
 
-The enricher talks to the configured `llm_base_url` over HTTP with
+**No endpoint to configure.** When `llm_base_url` is empty, curation and the
+review pass run on **your Hermes model**, through the host's plugin LLM facade
+(`ctx.llm`): Hermes owns routing, auth, retries and fallback, and Luminary never
+sees a key. Enable it with `hermes luminary-inspector configure --set ingest_llm=true`
+or the dashboard toggle. This means turn text goes to whichever provider your
+Hermes model uses, and each retained turn adds about two model calls, so it uses
+your quota. A non-empty `llm_base_url` overrides this and sends to that endpoint
+instead.
+
+With an explicit endpoint, the enricher talks to the configured `llm_base_url` over HTTP with
 `requests` (User-Agent `luminary-memory/<version>`, one immediate retry on
 transient failure). `requests` is used instead of `urllib.request` because
 some OpenAI-compatible gateways sit behind Cloudflare, which blocks the

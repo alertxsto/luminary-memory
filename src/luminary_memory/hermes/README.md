@@ -7,22 +7,26 @@ no account.
 ## What it does
 
 - **Auto-recall** — injects relevant memories before a turn using four
-  strategies (semantic, keyword, temporal, graph) fused with RRF.
+  strategies (semantic, keyword, temporal, graph) fused with RRF, inside a
+  token budget, so memory does not crowd the context window.
 - **Auto-retain** — curates completed turns into durable memories; chit-chat and
   acknowledgements are dropped instead of stored.
 - **Tools** — `luminary_recall`, `luminary_ingest`, `luminary_list`,
   `luminary_core_add`, `luminary_core_remove`, `luminary_core_list`.
 - **Lifecycle** — deduplication, consolidation, importance estimation, pruning
   and maintenance.
-- **Setup** — `post_setup` selects Luminary for the profile and disables
-  Hermes's native memory surfaces, so one store stays authoritative.
+- **Setup** — `hermes memory setup luminary` selects Luminary for the profile
+  and disables Hermes's native memory surfaces, so one store stays authoritative.
 
 ## Install
 
 ```bash
-hermes plugins install luminary
-hermes memory setup        # choose Luminary
+hermes plugins install luminary --yes-deps --enable
+hermes memory setup luminary
 ```
+
+`--yes-deps` lets Hermes install the plugin's Python dependency (the
+`luminary-memory` package) into its own environment without a prompt.
 
 ## Configuration
 
@@ -32,12 +36,13 @@ Settings live in `~/.hermes/luminary/config.json` and in the dashboard panel
 
 ## Disclosure
 
-- **Storage** — writes `~/.hermes/luminary/luminary.db` (SQLite) and
+- **Storage** — writes `~/.hermes/luminary/memory.db` (SQLite) and
   `~/.hermes/luminary/config.json`. With `backend: pgvector` it writes to the
   PostgreSQL database in your DSN instead.
-- **Network** — none by default. Optional LLM curation (`ingest_llm`,
-  `auto_maintain`) sends turn text to the OpenAI-compatible `llm_base_url` you
-  configure. Optional pgvector connects to your DSN.
+- **Network** — none by default, except that the first recall downloads the
+  embedding model once. Optional LLM curation (`ingest_llm`, `auto_maintain`)
+  sends turn text to the OpenAI-compatible `llm_base_url` you configure.
+  Optional pgvector connects to your DSN.
 - **Reads outside its own data** — the active Hermes profile home (to resolve
   the store path) and Hermes's secret scope for the two keys above.
 - **Shell commands** — none.

@@ -39,15 +39,15 @@ and omp. That means ownership by this project, not endorsement or listing
 approval by the harness maintainers. All three compile the canonical adapter
 source under `src/luminary_memory/integrations/assets/`; no second memory engine
 or separate adapter fork is maintained.
-Python and all three native npm packages are published at `0.3.5`.
+Python and the three native npm packages are released together under one version.
 The npm tarballs are byte-identical to the tagged GitHub release assets,
 and all packaged `dist` resources match the PyPI wheel.
 The OpenCode adapter targets V2; the older npm `0.3.1` adapter is V1-only.
 
 ### Recommended installer (unreleased source contract)
 
-**Registry current: 0.3.5.** The installer below provisions the managed bridge
-from that release; the manual path remains for hosts that cannot run it.
+The installer below provisions the managed bridge from the latest published
+release; the manual path remains for hosts that cannot run it.
 Full options, PowerShell syntax, scope, and removal: [install.md](install.md).
 
 Install the host first. Public installer entry points (`main` may differ from
@@ -88,9 +88,9 @@ default managed models live under `~/.luminary/models`.
 Normal repeat setup repairs/reuses the selected compatible release.
 `--check`, `--dry-run`, and `setup --list` never provision uv, Python, packages,
 or models, or change config, bridge records, or stores. Checks probe actual
-version/capability health without opening a memory DB. Upgrade from 0.3.4 uses
-the **new installer** with explicit `--upgrade --version X` for an available
-target, not the old bridge's absent `setup` command. Owned copied hooks are cut
+version/capability health without opening a memory DB. Upgrading from an older
+release uses the **new installer** with `--upgrade` (add `--version X` only to
+pin deliberately), not the old bridge's absent `setup` command. Owned copied hooks are cut
 over without double registration; modified/unrecognized files are preserved
 with a conflict, and native failures do not silently fall back to copying.
 
@@ -112,7 +112,7 @@ no upstream Hermes catalog PR merge or deployment is claimed.
 Install the Python bridge into an environment you manage:
 
 ```sh
-python -m pip install "luminary-memory==0.3.5"
+python -m pip install --upgrade luminary-memory
 export LUMINARY_PYTHON=/absolute/venv/bin/python
 ```
 
@@ -142,9 +142,9 @@ path. No package install hook silently installs Python dependencies.
 
 | Host | Local build installation | Published npm installation |
 | --- | --- | --- |
-| pi | `pi install /absolute/repo/plugins/pi` | `pi install npm:luminary-memory-pi@0.3.5` |
-| omp | `omp plugin link /absolute/repo/plugins/omp` | `omp plugin install luminary-memory-omp@0.3.5` |
-| OpenCode V2 | `{"plugins":["/absolute/repo/plugins/opencode/dist"]}`; configured local paths must be directories | `{"plugins":["luminary-memory-opencode@0.3.5"]}` in user config |
+| pi | `pi install /absolute/repo/plugins/pi` | `pi install npm:luminary-memory-pi` |
+| omp | `omp plugin link /absolute/repo/plugins/omp` | `omp plugin install luminary-memory-omp` |
+| OpenCode V2 | `{"plugins":["/absolute/repo/plugins/opencode/dist"]}`; configured local paths must be directories | `{"plugins":["luminary-memory-opencode"]}` in user config |
 
 Local pi/omp packages load in place, so keep the installed directory. An
 extracted tarball works independently of this repository. See the host READMEs
@@ -191,17 +191,13 @@ The first publication requires maintainer npm authorization. Use
 the next coordinated release; do not overwrite an already-published Python tag.
 See [contributor release instructions](../CONTRIBUTING.md).
 
-Publication verified on 2026-11-15: Python and all three npm packages are
-available at `0.3.5`:
+The native packages are published on npm as
 [pi](https://www.npmjs.com/package/luminary-memory-pi),
-[OpenCode](https://www.npmjs.com/package/luminary-memory-opencode), and
-[omp](https://www.npmjs.com/package/luminary-memory-omp).
-All npm `latest` tags point to `0.3.5`. Verified SHA-1 shasums:
-pi `36a8a2358fe1053b6b6ad990c52c7297a65ff8ae`,
-OpenCode `d3341a6ccdae83a5f45e3145fd364554bdf0c899`,
-omp `332e54a33f133c68e2eb334c2e6b2a417134fa43`.
+[OpenCode](https://www.npmjs.com/package/luminary-memory-opencode) and
+[omp](https://www.npmjs.com/package/luminary-memory-omp). Per-release digests are
+listed on each GitHub release, not here, so this page cannot go stale.
 
-The npm tarballs are byte-identical to the `v0.3.5` GitHub release assets,
+Each release's npm tarballs are byte-identical to its GitHub release assets,
 and all their built resources match the PyPI wheel. PyPI wheel/sdist and
 npm tarball digests were checked against registry metadata. GitHub Actions
 published all three npm packages through OIDC with signed provenance.
@@ -234,8 +230,7 @@ proof of a live website listing.
 
 ## Interactive inspectors
 
-The `0.3.5` source includes the inspector in the Python and native npm
-packages. The published `0.3.5` packages include it. Installing the
+The inspector ships in the Python and native npm packages. Installing the
 inspector does not enable saving, start a server on import, or call an AI model.
 Exact tested native hosts and the two remaining blocked surfaces are recorded
 in the [roadmap matrix](ROADMAP.md#target-support-matrix).
@@ -336,7 +331,7 @@ default or a fallback after native failure. Install the published Python bridge,
 then copy only the adapter for the host you use:
 
 ```bash
-python -m pip install --upgrade "luminary-memory==0.3.5"
+python -m pip install --upgrade luminary-memory
 luminary-memory hook install opencode
 luminary-memory hook install pi
 luminary-memory hook install omp
@@ -359,8 +354,8 @@ selected agent's managed bridge record precedence over that embedded path.
 Reinstall after moving/deleting an embedded Python environment. Existing hook
 modifications/dependency conflicts fail visibly; inspect them before opting
 into `--force`. Other config keys and unrelated dependencies are preserved.
-The current development adapter targets OpenCode SDK 2.2.0; the published
-0.3.4 compatibility evidence remains separate. Restart the host.
+The current development adapter targets OpenCode SDK 2.2.0; compatibility with
+earlier published releases is evidenced separately. Restart the host.
 
 Hermes setup remains documented in [Hermes integration](hermes-integration.md);
 its Telegram hook is [installed separately](../hermes/hooks/luminary-activity/README.md).

@@ -95,7 +95,7 @@ involved. Every field is documented with:
 
 | Field | Env var | Default | Meaning |
 |-------|---------|---------|---------|
-| `backend` | `LUMINARY_BACKEND` | `sqlite` | Which store to use: `sqlite` (zero-config, stdlib) or `pgvector` (Postgres + vector index). |
+| `backend` | `LUMINARY_BACKEND` | `sqlite` | Which store to use: `sqlite` (zero-config, stdlib) or `pgvector` (Postgres + vector index; install with `pip install 'luminary-memory[postgres]'`). |
 | `db_path` | `LUMINARY_DB_PATH` | `luminary_memory.db` | Filesystem path of the SQLite DB (used when `backend=sqlite`). |
 | `pg_dsn` | `LUMINARY_PG_DSN` | `postgresql://localhost/luminary_memory` | Postgres connection string (used when `backend=pgvector`). |
 | `pg_hnsw_index` | `LUMINARY_PG_HNSW_INDEX` | `false` | Build an HNSW vector index on the embeddings table (faster ANN search on large stores). |
@@ -156,16 +156,18 @@ floor measured for the configured model.
 
 | Model | Floor | Source |
 |-------|-------|--------|
-| `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` (default) | `0.39` | lowest floor that still rejects every no-answer case on both gold fixtures |
+| `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` (default) | `0.39` | keeps every micro-fixture no-answer case out; the answer and no-answer bands overlap on a denser store, so it is not a universal no-answer guard |
 | `BAAI/bge-small-en-v1.5` | `0.635` | midpoint of the measured answer/no-answer gap on both gold fixtures |
 | any model without a measurement | `0.78` | conservative default |
 
-The multilingual default trades a little English recall for language coverage:
-on the gold fixtures it scores `0.75` recall@10 against `0.85` for
-`BAAI/bge-small-en-v1.5`, with the same wrong-hit rate. Set
-`LUMINARY_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5` to keep the English-only
-behaviour, then run `luminary-memory reindex` so the stored vectors match the
-new width.
+The multilingual default exists for language coverage: an English-only encoder
+cannot read a question asked in the language the user actually writes in. On
+the English micro fixture both models measure recall@10 `0.85` with
+`wrong_hit_rate` `0.00`; on the extended fixture both measure `0.91` with
+`0.09` once its documented known-limitation case is excluded. Set
+`LUMINARY_EMBEDDING_MODEL=BAAI/bge-small-en-v1.5` only when you want the
+English-only model, then run `luminary-memory reindex` so the stored vectors
+match the new width.
 
 The conservative default matters: switching `LUMINARY_EMBEDDING_MODEL` to an
 unmeasured model cannot make strict recall answer more, only abstain more.
@@ -237,6 +239,7 @@ The Luminary equivalent of Hermes `MEMORY.md`, stored in the DB.
 
 | Field | Env var | Default | Meaning |
 |-------|---------|---------|---------|
+| `scope_mode` | `LUMINARY_SCOPE_MODE` | `isolated` | `isolated` keeps each workspace and agent separate. `user` shares one memory across all of a user's workspaces and agents; different users stay separate. Editable in every inspector. |
 | `ingest_llm` | `LUMINARY_INGEST_LLM` | `false` | Enrich retained turns and run the provider's grounded incremental review (drops chit-chat, stores a factual summary, and checks for captures/corrections instead of storing raw transcript). |
 | `ingest_whitelist` | `LUMINARY_INGEST_WHITELIST` | `[]` | Comma-separated list of content prefixes/tags allowed to be ingested; empty = everything. |
 
@@ -287,6 +290,7 @@ forward-compatible. This is what the dashboard (`Settings → Memory`) and
 | `retain_every_n_turns` | `1` | Batch N turns into one store write. | ✅ |
 | `retain_user_prefix` | `User` | Structural prefix supplied to the optional curator for user content. | ✅ |
 | `retain_assistant_prefix` | `Assistant` | Structural prefix supplied to the optional curator for assistant content. | ✅ |
+| `scope_mode` | `""` | Empty follows `LUMINARY_SCOPE_MODE` / `luminary.env`; `isolated` or `user` overrides it for Hermes. | ✅ |
 | `ingest_llm` | `false` | LLM curation on retain plus serialized post-turn reconciliation (drops chit-chat, stores factual summary, and requires current-turn evidence for mutations). | ✅ |
 | `auto_maintain` | `false` | LLM store review at session end (keeps/updates/deletes stale or duplicate facts; requires `ingest_llm`). | ✅ |
 | `consolidate_semantic` | `true` | Embedding-cosine consolidation in lifecycle. | ✅ |

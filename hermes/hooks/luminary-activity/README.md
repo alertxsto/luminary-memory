@@ -1,104 +1,61 @@
 # Luminary Activity Hook
 
-Surfaces newly stored luminary-memory facts as a compact status line in your
-Telegram chat, so you can see exactly what the memory layer accepted.
+Posts a one-line status to Telegram whenever Luminary stores new memories, so you
+can see what the memory layer accepted without opening anything.
 
 ```
 🌙 Luminary — 3 memories stored
+  • Deploy target is staging
 ```
+
+This is optional and Telegram-only. It reports persisted writes, not recall hits.
 
 ## Install
 
+The quickest way is the Hermes installer from a checkout:
+
 ```bash
-# 1. copy the hook into your Hermes hooks directory
+bash hermes/install.sh --hook
+```
+
+Or by hand:
+
+```bash
 mkdir -p ~/.hermes/hooks/luminary-activity
 cp hermes/hooks/luminary-activity/handler.py ~/.hermes/hooks/luminary-activity/
 cp hermes/hooks/luminary-activity/HOOK.yaml ~/.hermes/hooks/luminary-activity/
-
-# 2. env vars (in ~/.hermes/.env)
-echo "LUMINARY_HOOK_CHAT_ID=<your chat id>" >> ~/.hermes/.env
-# TELEGRAM_BOT_TOKEN + TELEGRAM_HOME_CHANNEL are usually already set
-
-# 3. restart your Hermes gateway
-bash ~/.hermes/scripts/restart-bots.sh
 ```
 
-## What it shows
+Then set, in `~/.hermes/.env`:
 
-- **agent:end** — after a turn, if new memories were stored since the last
-  successfully delivered notification, a one-line status is posted.
-- The hook tracks the highest delivered memory ID. If Telegram or the network
-  fails, the cursor does not advance and the same activity is retried on the
-  next `agent:end` event.
-- Recall status is surfaced by the provider/CLI separately; this Telegram hook
-  reports only persisted writes so its wording stays factual.
+| Variable | Purpose |
+|---|---|
+| `TELEGRAM_BOT_TOKEN` | Bot that posts the message (usually already set) |
+| `LUMINARY_HOOK_CHAT_ID` | Chat to post to; falls back to `TELEGRAM_HOME_CHANNEL` |
+| `LUMINARY_HOOK_THREAD_ID` | Optional topic/thread; falls back to `TELEGRAM_HOME_CHANNEL_THREAD_ID` |
 
-The hook is not a second memory authority. It reads active durable rows from
-the same SQLite store as the provider and does not report raw session episodes,
-recall hits, rejected curation, or rows that were soft-deleted.
+Restart your Hermes gateway to load it.
 
-Delivery contract:
+## Privacy
 
-```json
-{
-  "chat_id": "12345",
-  "text": "🌙 Luminary — 1 memory stored\n  • Deploy target is staging",
-  "parse_mode": "Markdown",
-  "message_thread_id": 42
-}
-```
+The message includes the text of the new memories, which is sent to Telegram.
+Leave the hook uninstalled if that is not acceptable.
 
-`message_thread_id` is included only when `LUMINARY_HOOK_THREAD_ID` or
-`TELEGRAM_HOME_CHANNEL_THREAD_ID` is configured. The hook advances its cursor
-only after Telegram returns `{"ok": true}`; `ok:false`, HTTP errors, and
-network errors leave the row pending for the next `agent:end`.
+## How it behaves
 
-The equivalent local CLI view is:
+- Runs on `agent:end`. If memories were stored since the last delivered
+  notification, it posts one message.
+- The cursor advances only after Telegram answers `{"ok": true}`. A network error,
+  HTTP error or `ok:false` leaves the activity pending, and it is retried on the
+  next `agent:end`.
+- It is not a second memory authority. It reads active durable rows from the same
+  store as the provider and ignores raw session episodes, recall hits, rejected
+  curation and soft-deleted rows.
+- Failures are logged to `~/.hermes/hooks/luminary-activity/hook.log` and swallowed;
+  the hook never blocks the agent.
+
+The same view is available locally:
 
 ```bash
 luminary-memory activity --db-path ~/.hermes/luminary/memory.db
 ```
-
-Example:
-
-```text
-🌙 Luminary — 2 recent memories stored
-  📌 #12 ALWAYS verify tests before release
-    tags: core, rule · source: hermes
-  • #11 Deploy target is staging
-    tags: deploy · source: cli
-```
-
-## Runtime path and cursor
-
-The handler resolves the active Hermes home from hook context, `HERMES_HOME`,
-or `~/.hermes`. It resolves the database in this order: an explicit hook
-context path, `LUMINARY_DB_PATH`, the provider's
-`$HERMES_HOME/luminary/config.json` `db_path`, then the default
-`$HERMES_HOME/luminary/memory.db`. Relative configured paths are resolved from
-that Hermes home so the hook follows the provider profile instead of silently
-opening a different working-directory database.
-
-The delivery cursor is stored beside the hook at
-`$HERMES_HOME/hooks/luminary-activity/state.json`, with a sibling lock file.
-The cursor advances only after Telegram returns a boolean `{"ok": true}`;
-malformed JSON, `ok:false`, HTTP errors, and network errors leave the range
-pending for retry. Each Hermes home therefore has an independent cursor.
-
-## Configuration (env vars)
-
-| Var | Default | Description |
-|-----|---------|-------------|
-| `LUMINARY_HOOK_CHAT_ID` | `TELEGRAM_HOME_CHANNEL` | Chat to post activity to |
-| `LUMINARY_HOOK_THREAD_ID` | `TELEGRAM_HOME_CHANNEL_THREAD_ID` | Optional Telegram Forum Topic ID |
-| `LUMINARY_DB_PATH` | unset | Explicit Luminary store to watch; otherwise provider config/default resolution is used |
-
-## Notes
-
-- **Non-blocking** — hooks never block the agent; failures are logged to
-  `~/.hermes/hooks/luminary-activity/hook.log` and swallowed.
-- **Quiet by default** — only posts when the store was actually active.
-- **Delivery-safe** — state advances only after Telegram accepts the message.
-- The provider's built-in indicators (`recall_indicator`, `retain_indicator`,
-  `recall_status()`) already surface a `🌙` status line in the agent UI; this
-  hook is the opt-in *chat* mirror for group/DM workflows.

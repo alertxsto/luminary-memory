@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="668" height="448" viewBox="0 0 668 448" role="img" aria-label="Three luminary-memory recall commands: two relevant answers and one abstention">
+<style>
+text{font-family:ui-monospace,SFMono-Regular,"JetBrains Mono",Menlo,Consolas,"DejaVu Sans Mono",monospace;font-size:13px;white-space:pre}
+.p{fill:#86baff} .c{fill:#edf2f9} .o{fill:#9baabe} .s{fill:#c9dcf5} .n{fill:#86baff} .h{fill:#72859d;font-size:12px}
+</style>
+<rect x="0.5" y="0.5" width="667" height="447" rx="8" fill="#0b1018" stroke="#263447"/>
+<rect x="0.5" y="0.5" width="667" height="30" rx="8" fill="#101924"/>
+<rect x="0.5" y="22" width="667" height="9" fill="#101924"/>
+<line x1="0.5" y1="31" x2="667.5" y2="31" stroke="#263447"/>
+<text x="22" y="20" class="h">luminary-memory</text>
+<text x="22" y="46" class="p">$</text><text x="37.6" y="46" class="c">luminary-memory recall &quot;where do we deploy?&quot;</text>
+<text x="22" y="65" class="o" xml:space="preserve">                          Recall: where do we deploy?                           </text>
+<text x="22" y="84" class="o" xml:space="preserve">┏━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓</text>
+<text x="22" y="103" class="o" xml:space="preserve">┃ id ┃  score ┃ content                                                        ┃</text>
+<text x="22" y="122" class="o" xml:space="preserve">┡━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩</text>
+<text x="22" y="141" class="s" xml:space="preserve">│ 1  │ 0.4221 │ Deploys go to the staging cluster first; production needs a    │</text>
+<text x="22" y="160" class="o" xml:space="preserve">│    │        │ second approval.                                               │</text>
+<text x="22" y="179" class="o" xml:space="preserve">└────┴────────┴────────────────────────────────────────────────────────────────┘</text>
+<text x="22" y="217" class="p">$</text><text x="37.6" y="217" class="c">luminary-memory recall &quot;how do I run the tests?&quot;</text>
+<text x="22" y="236" class="o" xml:space="preserve">                        Recall: how do I run the tests?                         </text>
+<text x="22" y="255" class="o" xml:space="preserve">┏━━━━┳━━━━━━━━┳━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓</text>
+<text x="22" y="274" class="o" xml:space="preserve">┃ id ┃  score ┃ content                                                        ┃</text>
+<text x="22" y="293" class="o" xml:space="preserve">┡━━━━╇━━━━━━━━╇━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┩</text>
+<text x="22" y="312" class="s" xml:space="preserve">│ 4  │ 0.5220 │ Run the test suite with &#x27;make test&#x27;. Integration tests need    │</text>
+<text x="22" y="331" class="o" xml:space="preserve">│    │        │ the docker compose stack running.                              │</text>
+<text x="22" y="350" class="o" xml:space="preserve">└────┴────────┴────────────────────────────────────────────────────────────────┘</text>
+<text x="22" y="388" class="p">$</text><text x="37.6" y="388" class="c">luminary-memory recall &quot;what&#x27;s the best pizza topping?&quot;</text>
+<text x="22" y="407" class="n" xml:space="preserve">🌙 Luminary — no relevant memories found (low_confidence_or_ambiguous)</text>
+</svg>

@@ -240,9 +240,11 @@ best correct row: `multilingual-e5-large` puts `bg_rollback` at `0.804` and
 `bg_release-review` at `0.791` against `0.767`; `Qwen3-Embedding-0.6B` puts
 `bg_release-review` at `0.648` against `0.436`; `embeddinggemma-300m` puts
 `bg_rollback` at `0.543` and `bg_release-review` at `0.539` against `0.341`.
-A curated per-claim text index was measured too: the claim text still ranks
-`bg_release-review` first (`0.655` against `0.284`/`0.330`), so indexing the
-claim instead of the sentence does not close the gap either.
+A curated per-claim text index was measured too, in two forms, and each keeps a
+distractor first: a compact triple puts `bg_rollback` at `0.528` against
+`0.284`/`0.330`, and one that keeps the source articles puts
+`bg_release-review` at `0.655` against `0.298`/`0.326`. Indexing the claim
+instead of the sentence does not close the gap either.
 
 The case keeps its labels and stays in the extended fixture. The benchmark
 still executes it and reports its result with `known_limitation: true`; only

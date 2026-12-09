@@ -1,202 +1,183 @@
-# luminary-memory, Hermes integration
+# Luminary for Hermes Agent
 
-One-shot installer for using luminary-memory as a first-class Hermes Agent
-memory provider: auto-recall every turn, automatic turn curation, zero LLM
-tokens for retrieval, plus optional write-time maintenance, a chat-activity hook,
-and a skill.
+A memory provider that replaces Hermes's built-in `MEMORY.md` / `USER.md` with a
+searchable local store. Hermes recalls only what each turn needs instead of
+loading one growing file into every prompt.
 
-## Quick install
+- **Auto-recall** before every turn, with zero LLM tokens spent on retrieval.
+- **Auto-retain** of completed turns, curated so chit-chat is dropped.
+- **Core memory**: pin the rules that must always apply; they load every session.
+- **Tools** the model can call: `luminary_recall`, `luminary_ingest`,
+  `luminary_list`, `luminary_core_add`, `luminary_core_remove`, `luminary_core_list`.
+- **Dashboard** for settings and inspecting memories. Install it separately with
+  `luminary-memory hook install-hermes-ui --home ~/.hermes`; see the
+  [integration guide](../docs/hermes-integration.md#native-inspector-independent-backend-and-ui).
+- **Transparency log** of what the provider did, without memory content.
 
-```bash
+## Install
+
+```sh
+hermes plugins install luminary --yes-deps --enable
+hermes memory setup luminary
+```
+
+The first command installs the plugin and lets Hermes install the Python bridge
+it depends on into Hermes's own environment. The second selects Luminary and
+turns off Hermes's native memory, so one store stays authoritative. Both run
+without prompts. Restart Hermes (or your gateway) afterwards.
+
+Requires a Hermes that exposes the public `MemoryProvider` contract. Luminary
+checks capabilities, never a Hermes version number, and stops with a clear error
+if the contract is missing rather than running two memory systems.
+
+Check it with `hermes memory status`. Disable it with `hermes memory off`; your
+stored Luminary memories stay on disk.
+
+### From a checkout (adds the Telegram hook and the skill)
+
+```sh
 git clone https://github.com/alertxsto/luminary-memory.git
 cd luminary-memory
-bash hermes/install.sh
-```
-
-That installs everything:
-
-| Component | What it does |
-|-----------|--------------|
-| **Provider** | `pip install luminary-memory[hermes]` + Luminary selected and native memory switches disabled in Hermes config |
-| **Hook** | `luminary-activity`, posts `🌙 Luminary — N memories stored` to chat after committed writes |
-| **Skill** | `luminary-memory` skill for agent use |
-
-Then restart your gateway:
-
-```bash
-bash ~/.hermes/scripts/restart-bots.sh
-```
-
-The installer checks the public provider capabilities and never compares a
-Hermes release number. If Hermes runs from a dedicated interpreter, set
-`HERMES_PYTHON` so installation and activation use that same runtime.
-
-## Installer options
-
-```bash
-bash hermes/install.sh --hook      # hook only
-bash hermes/install.sh --skill     # skill only
-bash hermes/install.sh --llm       # also enable LLM memory curation (ingest_llm)
+bash hermes/install.sh                 # provider + activity hook + skill
 bash hermes/install.sh --no-hook --no-skill   # provider only
+bash hermes/install.sh --hook          # hook only
+bash hermes/install.sh --skill         # skill only
+bash hermes/install.sh --llm           # also create an LLM-curation config
 ```
 
-## LLM memory curation (optional but recommended)
+The script finds the interpreter Hermes actually runs (set `HERMES_PYTHON` if it
+uses a dedicated one), installs the bridge into it, checks the provider
+capabilities, backs up `config.yaml`, and activates Luminary.
 
-By default the provider does not promote automatic turn transcripts into durable
-memory (zero LLM cost). Explicit ingest/core writes still work. With LLM
-curation enabled, an enricher evaluates each automatic turn batch and:
+## Where things live
 
-- **Drops chit-chat**, greetings, "ok", trivial acknowledgements never reach
-  the store (`worth_saving: false`).
-- **Stores factual summaries**, kept turns are saved as concise facts (e.g.
-  `"Deploy target is the staging cluster."`) instead of raw transcripts.
+| What | Where |
+|---|---|
+| Memory database | `~/.hermes/luminary/memory.db` (or your PostgreSQL DSN) |
+| Settings | `~/.hermes/luminary/config.json`, and the dashboard |
+| Transparency log | `~/.hermes/luminary/luminary.log` |
+| Secrets | Hermes's secret scope: `LUMINARY_LLM_API_KEY`, `LUMINARY_PG_DSN` |
 
-Enable it (after `bash hermes/install.sh --llm`, edit
-`~/.hermes/luminary/config.json`):
+`HERMES_HOME` is respected, so each profile gets its own store.
+
+## What reaches the prompt
+
+Three separate surfaces, so they never compete:
+
+1. **Core rows**, loaded every session (the database-backed `MEMORY.md`).
+2. **Recall** for the current message: relevant, evidence-aware memories only.
+   It can abstain instead of injecting a weak match.
+3. **Session continuity**, a small untrusted block of recent turns from the
+   exact active session, used only when durable recall finds nothing. It is
+   never saved as durable memory and never searches other sessions.
+
+Core and recall are de-duplicated against each other, so a fact stored both ways
+appears once.
+
+## Optional: LLM curation
+
+By default, automatic turn transcripts are **not** promoted to durable memory;
+explicit ingest and core writes always work. To also remember things
+automatically, turn curation on:
+
+```sh
+hermes luminary-inspector configure --set ingest_llm=true
+```
+
+That is all. With no endpoint configured, curation runs on **your Hermes model**
+through Hermes's own plugin LLM facade, so there is no base URL, model id or key
+to enter and Luminary never sees your credentials.
+
+> **Privacy and cost.** Turn text is sent to whichever provider your Hermes model
+> uses, and each retained turn adds about two model calls against your quota.
+> It is off until you enable it.
+
+To use a different, cheaper model instead, set an OpenAI-compatible endpoint in
+`~/.hermes/luminary/config.json` (a non-empty `llm_base_url` always wins):
 
 ```json
 {
   "ingest_llm": true,
-  "llm_base_url": "https://api.commandcode.ai/provider/v1",
-  "llm_model": "deepseek/deepseek-v4-flash",
-  "llm_api_key": "<your key>"
+  "llm_base_url": "https://your-endpoint.example/v1",
+  "llm_model": "your-model"
 }
 ```
 
-Any OpenAI-compatible endpoint works. It costs one enrichment call plus one
-bounded reconciliation call per retained turn when the reviewer is enabled
-(temperature 0, strict JSON). Gateway responses may be direct
-`choices` or wrapped as `data.choices`; both are accepted. If curation fails
-or produces no durable summary, the Hermes provider drops that turn rather than
-storing a raw transcript as a false fact; the writer never blocks the agent.
+and put the key in Hermes's secrets as `LUMINARY_LLM_API_KEY`.
 
-When `ingest_llm` is enabled, the same serialized writer then runs an
-incremental self-improvement review. It compares the current turn with a
-bounded exact-scope candidate window and can only capture, supersede, or
-retract with a candidate ID plus an exact evidence quote from that turn.
-Similarity alone never overwrites a claim, and a failed or malformed review
-cannot stop later retains.
+With it on, each retained turn gets one curation call and one bounded
+reconciliation call (temperature 0, strict JSON):
 
-### Store maintenance (auto_maintain)
+- **Chit-chat is dropped**; kept turns are stored as short facts such as
+  "Deploy target is the staging cluster", not raw transcripts.
+- **Updates are evidence-gated.** The reviewer may capture, supersede or retract
+  only by citing a candidate ID and an exact quote from the turn. Similarity
+  alone never overwrites a claim.
+- **Failure is safe.** If curation fails or yields nothing durable, the turn is
+  dropped, not stored raw, and the writer never blocks the agent.
 
-With `auto_maintain: true` (plus `ingest_llm: true`), the provider also
-reviews the store at every session end, the LLM keeps current facts, updates
-changed ones, and **deletes stale, contradicted, or duplicate memories**:
+Add `"auto_maintain": true` to also review the store at each session end: keep
+current facts, update changed ones, and delete stale, contradicted or duplicate
+memories. Results are logged as `maintenance.completed` events.
 
-```json
-{
-  "ingest_llm": true,
-  "llm_base_url": "https://api.commandcode.ai/provider/v1",
-  "llm_model": "deepseek/deepseek-v4-flash",
-  "llm_api_key": "your-key",
-  "auto_maintain": true
-}
+Hermes runs Luminary in strict recall/evidence mode and disables destructive
+replacement; conflicting claims stay visible until explicitly superseded.
+
+## Activity hook (optional)
+
+`luminary-activity` posts a one-line `🌙 Luminary — N memories stored` to Telegram
+after committed writes. It needs `TELEGRAM_BOT_TOKEN` plus a chat in
+`LUMINARY_HOOK_CHAT_ID` or `TELEGRAM_HOME_CHANNEL`, and it sends the new memory
+text to Telegram. See [its README](hooks/luminary-activity/README.md).
+
+## Troubleshooting
+
+```sh
+tail -f ~/.hermes/luminary/luminary.log | jq
 ```
 
-Results land in the JSONL transparency log as a scoped
-`maintenance.completed` event with `trace_id`, status, counts, and latency.
-The log never includes raw prompt or memory content.
+Each event has a `trace_id`, operation, status or reason, counts, confidence and
+latency. Prompt text, memory content and tokens are never logged.
 
-For correctness, Hermes sets strict recall/evidence mode and disables
-destructive rule replacement. Conflicting claim keys remain visible in audit
-history until explicitly superseded.
+If Luminary is not discovered, use Hermes's provider-availability diagnostic. Do
+not re-enable native memory as a fallback, and do not copy Luminary into Hermes's
+source tree.
 
-Luminary is the authoritative memory surface when `memory.provider: luminary` is
-active together with:
+After a Hermes upgrade, confirm `memory.provider: luminary` and the two native
+switches are still set in `config.yaml`, then restart.
+
+## Manual setup
+
+```sh
+pip install luminary-memory
+```
 
 ```yaml
+# config.yaml
 memory:
   provider: luminary
   memory_enabled: false
   user_profile_enabled: false
 ```
 
-Hermes' native files remain on disk for compatibility, but their normal prompt
-and tool surfaces are disabled by those existing switches. They are not
-mirrored into Luminary or silently merged as a second source of truth. If a
-provider cannot be discovered or loaded, use Hermes' provider-availability
-diagnostic; do not re-enable native memory as an implicit fallback.
+Install into the same environment Hermes runs in. Hermes's native files stay on
+disk but are disabled by those switches; they are not merged into Luminary.
 
-The installer does not edit Hermes source. It only selects the public provider
-entry point and disables Hermes' existing native memory switches so there is a
-single persistent surface. Future Hermes upgrades therefore do not require a
-Luminary patch to be merged or rebased. Keep the provider selection and the
-native switches in `config.yaml`, then restart the gateway after an upgrade.
+## Repair an older store
 
-Runtime context remains split into three non-competing surfaces: DB-backed
-`core` rows loaded every session, evidence-aware durable recall for the current
-query, and a bounded untrusted exact-session episode fallback used only when
-durable recall has no usable result. The episode fallback preserves active
-conversation scope; it is not durable semantic memory and never searches other
-sessions.
+If an older store holds imported authority snapshots or uncurated transcripts,
+inspect before relying on automatic writes:
 
-If the installed Hermes cannot discover the `MemoryProvider` entry point,
-setup must stop with a visible compatibility error. Do not copy Luminary into
-Hermes' source tree or add a private import as a workaround.
-
-If an older store contains imported authority snapshots or uncurated Hermes
-transcripts, inspect and optionally apply the migration helper before relying
-on automatic writes:
-
-```bash
-python scripts/repair_memory_authority.py \
-  --db-path ~/.hermes/luminary/memory.db
-python scripts/repair_memory_authority.py \
-  --db-path ~/.hermes/luminary/memory.db --apply
+```sh
+python scripts/repair_memory_authority.py --db-path ~/.hermes/luminary/memory.db
+python scripts/repair_memory_authority.py --db-path ~/.hermes/luminary/memory.db --apply
 ```
 
-The dry run is read-only. Applying creates a SQLite backup, archives matching
-rows, and appends audit events; it does not delete rows or classify content by
-language.
+The first command is a read-only dry run. `--apply` takes a SQLite backup,
+archives the matching rows and appends audit events. It deletes nothing.
 
-## Manual install (no script)
+## More
 
-```bash
-pip install "luminary-memory[hermes]"
-
-# config.yaml, add under memory:
-#   provider: luminary
-#   memory_enabled: false
-#   user_profile_enabled: false
-
-# hook
-mkdir -p ~/.hermes/hooks/luminary-activity
-cp hermes/hooks/luminary-activity/handler.py ~/.hermes/hooks/luminary-activity/
-cp hermes/hooks/luminary-activity/HOOK.yaml ~/.hermes/hooks/luminary-activity/
-
-# skill
-mkdir -p ~/.hermes/skills/luminary-memory
-cp hermes/SKILL.md ~/.hermes/skills/luminary-memory/SKILL.md
-```
-
-## What you get
-
-- 🌙 **Auto-recall**, relevant memories retrieved in the background and
-  injected into agent context every turn.
-- 💾 **Auto-retain + reconcile**, completed turns are queued and session
-  boundaries flush the queue; only curated summaries and evidence-backed
-  incremental decisions become durable automatic memories.
-- 🛠️ **Explicit tools**, `luminary_recall` / `luminary_ingest` /
-  `luminary_list` on demand.
-- 📋 **Deterministic indicator**, `🌙 Luminary, recalled N memories` in the
-  agent UI.
-- 🔔 **Chat activity hook**, optional mirror of store activity to your chat.
-- 🛡️ **Accuracy guard**, scoped/evidence-aware recall can abstain instead of
-  injecting a weak or unrelated memory.
-- 🧠 **Skill**, agent-side guidance for store usage.
-- 📜 **Transparency log**, `~/.hermes/luminary/luminary.log` records JSONL
-  initialization/recall/retain/review/pre-compress/core/maintenance events with
-  scope, `trace_id`, status/reason, counts, confidence, and latency, so you
-  can see exactly what the provider is doing and correlate failures without
-  logging memory content. Accepted writes are drained before the writer closes.
-  A partial shutdown is reported when a worker cannot be joined within the
-  bounded wait; Luminary refuses to start a new lifecycle while that worker is
-  still alive, so a slow curation result cannot leak into a later session.
-
-## Requirements
-
-- Python 3.11+ (Hermes venv recommended)
-- Hermes Agent with `memory.provider` support (external providers)
-
-See `docs/hermes-integration.md` in the repo root for the full configuration
-table and the legacy standalone-skill path.
+[Hermes integration guide](../docs/hermes-integration.md) ·
+[Configuration reference](../docs/config-reference.md) ·
+[Main README](../README.md)

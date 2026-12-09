@@ -120,3 +120,9 @@ website/plan.md
 
 # Private implementation plans, runtime probes and acceptance captures
 .superpowers/
+
+# CE learnings are durable knowledge, not local planning notes
+!docs/solutions/
+
+# README images are referenced by absolute URL, so they must be committed
+!docs/assets/

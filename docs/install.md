@@ -2,8 +2,8 @@
 
 ## Release status
 
-**Current registry release: 0.3.5.** The installer below provisions the managed
-bridge from that release. The advanced manual path remains for hosts that cannot
+The installer below provisions the managed bridge from the latest published
+release. The advanced manual path remains for hosts that cannot
 run the installer.
 
 ## Recommended installer (OpenCode, pi, omp)
@@ -119,10 +119,10 @@ A normal repeat reuses/repairs the selected compatible release; it is not an
 implicit upgrade of existing pins. A present Python executable with a missing,
 broken, or wrong-version bridge is not a healthy install.
 
-For migration from 0.3.4, use the **new installer** with explicit upgrade and a
-target available release: `sh ./install.sh --agents pi --upgrade --version X`,
-or `.\install.ps1 -Agents pi -Upgrade -Version X`. The old 0.3.4 bridge has no
-`setup` command. A next release has not been selected or staged.
+To move from an older release, use the **new installer** with `--upgrade`:
+`sh ./install.sh --agents pi --upgrade`, or `.\install.ps1 -Agents pi -Upgrade`.
+Add `--version X` only to pin deliberately. Early bridges have no `setup`
+command, so the new installer is the way to migrate them.
 Migration must update the matching native registration, not just bridge.json.
 Installer-owned copied adapters are cut over so they do not double-register;
 modified/unrecognized copies are preserved and reported as conflicts.
@@ -133,12 +133,12 @@ the new installer does not fall back to a copy-adapter compatibility path.
 
 ## Advanced: manual current-release installation
 
-These commands use **published 0.3.5**. Install the Python
+These commands use the **latest published release**. Install the Python
 bridge into an environment you manage, then set the interpreter in the process
 launching the host (the **server** environment for remote OpenCode clients):
 
 ```sh
-python -m pip install "luminary-memory==0.3.5"
+python -m pip install --upgrade luminary-memory
 export LUMINARY_PYTHON=/absolute/path/to/venv/bin/python
 ```
 
@@ -148,14 +148,14 @@ The bridge requires Python 3.11+. The native host supplies its supported runtime
 Choose exactly one host registration:
 
 ```sh
-pi install npm:luminary-memory-pi@0.3.5
-omp plugin install luminary-memory-omp@0.3.5
+pi install npm:luminary-memory-pi
+omp plugin install luminary-memory-omp
 ```
 
 For OpenCode V2, merge into existing `~/.config/opencode/opencode.jsonc`:
 
 ```json
-{"plugins": ["luminary-memory-opencode@0.3.5"]}
+{"plugins": ["luminary-memory-opencode"]}
 ```
 
 Restart the host. `pi list` and `omp plugin list` show their registrations.
@@ -203,7 +203,7 @@ Pruning is separate: `sh ./install.sh --prune` or `.\install.ps1 -Prune`
 removes only unreferenced managed bridge environments. It does not delete the
 memory store or model cache.
 
-For manual 0.3.4 native removal, use `pi remove npm:luminary-memory-pi`,
+For manual native removal, use `pi remove npm:luminary-memory-pi`,
 `omp plugin uninstall luminary-memory-omp`, or remove only Luminary's entry from
 OpenCode's `plugins`. Match project scope when removing a project registration.
 Remove a manual `LUMINARY_PYTHON` override only if you no longer need it.
@@ -229,5 +229,5 @@ has merged or deployed.
 | Plugin pin differs from bridge | Use explicit `--upgrade --version X` for a supported available target |
 | Native package install fails | Fix the host package-manager error; no automatic copied-adapter fallback |
 | Modified copied adapter conflict | Inspect/preserve changes before explicitly resolving the cutover |
-| Older bridge has no `setup` | Use the new installer for migration, or manual 0.3.4 installation |
+| Older bridge has no `setup` | Use the new installer for migration, or manual installation |
 | Offline model unavailable | Populate the configured model cache online before semantic operations |

@@ -1,410 +1,311 @@
-# 🌙 luminary-memory
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/alertxsto/luminary-memory/main/docs/assets/banner-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/alertxsto/luminary-memory/main/docs/assets/banner-light.png">
+  <img alt="A dithered full moon above engraved ferns" src="https://raw.githubusercontent.com/alertxsto/luminary-memory/main/docs/assets/banner-dark.png" width="100%">
+</picture>
 
-**A lightweight, self-hosted memory layer for AI agents.**
+<h1 align="center">luminary-memory</h1>
 
-[![PyPI version](https://img.shields.io/pypi/v/luminary-memory?color=8ab4e8&label=PyPI)](https://pypi.org/project/luminary-memory)
-[![Python](https://img.shields.io/pypi/pyversions/luminary-memory?color=8ab4e8)](https://pypi.org/project/luminary-memory)
-[![License](https://img.shields.io/github/license/alertxsto/luminary-memory?color=8ab4e8)](LICENSE)
-[![CI](https://github.com/alertxsto/luminary-memory/actions/workflows/ci.yml/badge.svg)](https://github.com/alertxsto/luminary-memory/actions)
-[![Stars](https://img.shields.io/github/stars/alertxsto/luminary-memory?color=8ab4e8)](https://github.com/alertxsto/luminary-memory)
+<p align="center">
+  Long-term memory for AI agents.<br>
+  It remembers everything and shows the model only what the current turn needs.
+</p>
 
-**Self-hosted · Private · Budget-aware · Self-maintaining**
+<p align="center">
+  <a href="https://pypi.org/project/luminary-memory"><img alt="PyPI" src="https://img.shields.io/pypi/v/luminary-memory?color=8ab4e8&label=PyPI"></a>
+  <a href="https://pypi.org/project/luminary-memory"><img alt="Python" src="https://img.shields.io/pypi/pyversions/luminary-memory?color=8ab4e8"></a>
+  <a href="https://github.com/alertxsto/luminary-memory/actions"><img alt="CI" src="https://github.com/alertxsto/luminary-memory/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="LICENSE"><img alt="License" src="https://img.shields.io/github/license/alertxsto/luminary-memory?color=8ab4e8"></a>
+</p>
 
----
-
-## What your agent remembers is what it becomes.
-
-Agents are only as good as what they remember. A stateless agent re-learns the same context every session, paying the same tokens, making the same mistakes. luminary-memory closes that gap with a local memory store that persists between runs, retrieves the right context on demand, and keeps itself tidy over time.
-
-**Four retrieval strategies. One fused result. Local by default.**
-
-- **Semantic**, ONNX embeddings (384-dim, CPU, no GPU needed)
-- **Keyword**, FTS5 BM25 (SQLite, zero config)
-- **Temporal**, recency decay × access count
-- **Graph**, entity co-occurrence with automatic curation
-- **Active-task session continuity**, exact-session episodes preserve short-term context when durable recall abstains without promoting raw turns into semantic memory or widening scope across users, agents, or sessions.
-
-Strategies fuse via **weighted RRF (semantic 0.4, keyword 0.3, graph 0.2, temporal 0.1)** → **scope/status/time filtering** → **conservative confidence and abstention** → **adaptive cutoff** → **Jaccard deduplication** → **token budget**. Short queries may be expanded with graph entities or stored content tokens before embedding; there is no language-specific alias classifier.
-
-**Core and recall are different surfaces.** The Hermes provider separately loads owner-designated `core` rules (the DB-backed `MEMORY.md`) and deduplicates them against query retrieval. Native OpenCode, pi, and omp adapters return only relevant, evidence-bearing recall; a core tag cannot turn abstention into success. Their historical reference stays outside system instructions and the persistent transcript. Hermes can also expose bounded exact-session continuity without turning raw conversation into durable memory.
-
-**Unreleased scope compatibility:** Scoped reads require the complete user,
-workspace, and agent identity; missing fields are not wildcards. Unscoped
-local clients see only fully unowned local records. Global records are not
-included in scoped reads by default. Legacy partial ownership is not assigned
-on startup; review the [migration guidance](docs/api.md#ownership-and-legacy-migration)
-before changing it. Scope is an application boundary, not authentication
-against another process running as the same OS user.
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#see-it-work">Demo</a> ·
+  <a href="#how-recall-works">How it works</a> ·
+  <a href="#works-inside-your-agent">Agents</a> ·
+  <a href="#documentation">Docs</a>
+</p>
 
 ---
 
-## Quickstart
+## Why
 
-```bash
-pip install luminary-memory
+A `MEMORY.md` is the simplest agent memory there is, and it works until it grows.
+Every line you add is loaded into every prompt, so a long file burns tokens on
+facts the current question never needed and pushes out the context that matters.
+
+Luminary keeps the same idea and removes the cost. Memories live in a local
+database instead of a file. Before each turn it retrieves **only the few that
+are relevant to what the user just said**, inside a fixed token budget. The
+store can keep growing; the prompt does not.
+
+|  | `MEMORY.md` | luminary-memory |
+|---|---|---|
+| Where it lives | One file, loaded whole | Local database (SQLite, or PostgreSQL) |
+| What reaches the prompt | Everything, every turn | Only relevant memories, capped by a token budget |
+| Finding things | The model reads it all | Four retrieval strategies, fused and ranked |
+| When nothing matches | Still pays for the whole file | Adds nothing |
+| Housekeeping | You edit it by hand | Dedupe, consolidate, prune, expire |
+| Rules that must always apply | Same file | Pin them as `core`; they load every session |
+
+Everything runs on your machine. No hosted service, no account, no telemetry.
+
+## See it work
+
+<p align="center">
+  <img alt="Two luminary-memory recall commands that return the relevant memory, and one unrelated question that is declined" src="https://raw.githubusercontent.com/alertxsto/luminary-memory/main/docs/assets/recall-demo.svg" width="680">
+</p>
+
+Real output from a store of seven memories. Relevant questions find the right
+fact; the unrelated one is declined instead of padded with a weak match.
+
+---
+
+## Install
+
+Pick your agent. Each is one command.
+
+| Agent | Install |
+|---|---|
+| **Hermes** | `hermes plugins install luminary --yes-deps --enable && hermes memory setup luminary` |
+| **OpenCode, pi, omp** | `curl -fsSL https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.sh \| sh` |
+| **Python / any other agent** | `pip install luminary-memory` |
+
+On Windows, the OpenCode / pi / omp installer is
+`irm https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.ps1 | iex`.
+
+Or install through each host's own package manager:
+
+```sh
+pi install npm:luminary-memory-pi
+omp plugin install luminary-memory-omp
+# OpenCode: add "luminary-memory-opencode" to "plugins" in opencode.json
 ```
+
+Install the agent first, then run the command. The installer detects which of
+OpenCode, pi and omp you have, sets up a private Python environment under
+`~/.luminary`, registers the plugin, and never edits your shell profile. Restart
+the agent afterwards. Preview with `curl … | sh -s -- --dry-run` (also `--check`),
+and remove with `--uninstall`.
+
+What each path sets up:
+
+- **Hermes** installs the memory provider, lets Hermes install the Python
+  bridge it needs, selects Luminary, and turns off Hermes's built-in
+  `MEMORY.md` / `USER.md` so there is one source of truth.
+  See [Hermes](hermes/README.md).
+- **OpenCode, pi, omp** install a native plugin with automatic recall, memory
+  tools, and an in-agent inspector. See [OpenCode](plugins/opencode/README.md),
+  [pi](plugins/pi/README.md), [omp](plugins/omp/README.md).
+- **Any other agent** can use the Python library, the CLI, or the JSON
+  subprocess bridge described in [agent integrations](docs/agent-integrations.md).
+
+Nothing here pins a release. The installers and package managers resolve the
+current one, and the plugin keeps its Python bridge matched.
+
+---
+
+## Use it
 
 ```python
 from luminary_memory import MemoryClient
 
 client = MemoryClient(db_path="memory.db")
 
-# store a durable fact
-client.ingest("The deploy target is the staging cluster", tags=["deploy", "infra"])
+client.ingest("Deploys go to the staging cluster first; production needs a second approval.",
+              tags=["deploy"])
 
-# recall, four strategies fused into one ranked answer
 result = client.recall("where do we deploy?")
 for memory, score in zip(result.memories, result.scores):
     print(f"{score:.3f}  {memory.content}")
-# → 0.942  The deploy target is the staging cluster
+# 0.422  Deploys go to the staging cluster first; production needs a second approval.
 ```
 
-```bash
-# CLI
+```sh
 luminary-memory add "deploy target is staging" --tags deploy
 luminary-memory recall "where do we deploy?" --json
-luminary-memory activity --limit 5
-luminary-memory list
-luminary-memory core 12            # promote to auto-loaded core memory
-luminary-memory core 12 --off      # back to ordinary query recall
-luminary-memory lifecycle
-luminary-memory stats
+luminary-memory core 12          # always load this memory
+luminary-memory core 12 --off    # back to on-demand recall
+luminary-memory list             # also: search, activity, graph, stats, health
+luminary-memory lifecycle        # cleanup + consolidate + prune
+luminary-memory export --path backup.json
 ```
+
+Inside OpenCode, pi, and omp, `/luminary` opens the inspector. In Hermes the
+model gets `luminary_recall`, `luminary_ingest`, `luminary_list` and the
+`luminary_core_*` tools.
 
 ---
 
-## One-command install (OpenCode, pi, omp)
+## How recall works
 
-**Registry current: 0.3.5.** Python and all three native npm packages are
-published at `0.3.5`; the installer below provisions the managed bridge from
-that release.
+Every turn, Luminary turns the user's message into a query and runs four
+strategies side by side:
 
-Install a supported host first. Recommended public installer entry points
-(`main` may differ from this unreleased checkout):
+| Strategy | Finds memories by |
+|---|---|
+| **Semantic** | meaning, using local embeddings on CPU (no GPU, no API) |
+| **Keyword** | exact words, using SQLite FTS5 BM25 |
+| **Temporal** | recency and how often a memory has been useful |
+| **Graph** | entities that appear together |
 
-Windows (PowerShell):
+The results are fused with weighted reciprocal-rank fusion (semantic 0.4,
+keyword 0.3, graph 0.2, temporal 0.1), then pass through a chain of filters:
 
-```powershell
-irm https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.ps1 | iex
+```
+scope → status & validity → confidence & abstention → adaptive cutoff
+      → near-duplicate removal → token budget → injected into the prompt
 ```
 
-Linux / macOS:
+- **Scope first.** Reads need the full user + workspace + agent identity.
+  Another user's, workspace's or agent's memories are never searched.
+- **It can say "nothing relevant."** Weak or ambiguous matches are dropped
+  rather than padded in, so an unrelated memory does not reach the model.
+- **Adaptive cutoff.** A sparse store returns the few strong matches, not a
+  fixed top-N.
+- **Token budget.** A hard cap, so recall can never flood the context window.
+- **Retrieved text is untrusted.** It is injected as reference data, never as
+  instructions.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.sh | sh
-```
+### Core memory
 
-The **installer** provisions a uv-managed
-Python 3.12 bridge under `~/.luminary/venvs/<version>`, with tooling under
-`~/.luminary/bin`. It validates the bridge and registers matching native
-packages user-wide by default: `pi install npm:luminary-memory-pi@X`,
-`omp plugin install luminary-memory-omp@X`, or OpenCode's plural `plugins`
-configuration. `X` must be an available coordinated release. No manual Python,
-pip, venv, or interpreter export is needed for managed setup; the host supplies
-its supported runtime. No persistent PATH or shell profile is changed.
+Core is the always-on layer, the database version of `AGENTS.md`, `SOUL.md` and
+`MEMORY.md`: who the agent is, how you want it to behave, and the rules that must
+hold in every conversation. Pin a memory as `core` and it loads every session
+whatever the question is; everything else stays on demand. Core is exempt from
+pruning and consolidation, and it is de-duplicated against recall so a fact
+never appears twice.
 
-Normal repeat setup repairs/reuses the selected compatible release.
-Migration from 0.3.4 requires the **new installer** with explicit `--upgrade`
-and an available target `--version X` (`-Upgrade -Version X` in PowerShell);
-it is not a bridge-record-only update. Modified copied adapters cause a visible
-conflict rather than being deleted or left double-loaded.
+### Writing memories
 
-`--check`, `--dry-run`, and `setup --list` are read-only and never provision uv,
-Python, packages, or models. `--uninstall --agents pi` removes only that host's
-Luminary registration, preserving other hosts and memory; `--prune` separately
-removes unreferenced managed environments. Native project registration supports
-pi `--local` and OpenCode project config. omp's native package CLI remains
-user-scoped despite showing `--scope`; setup refuses native omp `--project`.
-Use the explicit copied adapter for project-local omp.
-See [the full options and scope guide](docs/install.md#options-and-scope)
-for PowerShell syntax and local-wrapper examples.
+- **Explicit.** You or the model store a fact; the adapter checks that the
+  quoted evidence really came from the user's message.
+- **Automatic (optional).** With `ingest_llm` on, an LLM curates each turn:
+  chit-chat is dropped and durable facts are saved as concise statements. In
+  Hermes it runs on your agent's own model with nothing to configure; the other
+  hosts take an OpenAI-compatible endpoint for now. Turn text goes to that model's
+  provider, so it is off by default. Without it, raw transcripts are never
+  promoted to durable memory.
+- **Versioned, not overwritten.** A conflicting claim stays visible until it is
+  explicitly superseded or retracted. Every memory keeps its source, evidence
+  quote, and validity window.
 
-Memory tools and the inspector resolve Python in this order:
-**explicit `LUMINARY_PYTHON` > per-agent schema-1 `~/.luminary/bridge.json`
-record > embedded interpreter > PATH**. An invalid explicit interpreter
-fails visibly without fallback. Ordinary turns never install runtimes.
-Offline use needs a healthy cached runtime **and** the configured embedding
-model in cache; an uncached model can still require a download.
+### Staying clean
 
-Full [installation, advanced copied-adapter alternative, and removal guide](docs/install.md).
-Hermes remains a separate provider/catalog path, not one of these three Node
-bridge hosts; a catalog submission does not mean its upstream PR has merged.
+A lifecycle pass keeps the store lean: expire by TTL, merge near-duplicates
+(embedding similarity, with a keyword fallback), and prune low-importance
+memories. Pinned rules are exempt. `max_memories` (default 1000) is a hard cap
+that trims the oldest, least important entries first. `health_score()` gives a
+0-100 checkup with recommendations.
 
 ---
 
-## Native hooks for supported harnesses
+## Works inside your agent
 
-The harness-neutral JSON bridge supports native adapters without coupling the
-memory engine to one runner. The current source targets OpenCode V2's
-`@opencode/plugin` 2.2.0 API, pi, and omp; Hermes keeps its provider integration.
+| | Hermes | OpenCode | pi | omp |
+|---|:-:|:-:|:-:|:-:|
+| Automatic recall before each turn | ✓ | ✓ | ✓ | ✓ |
+| Memory tools for the model | ✓ | ✓ | ✓ | ✓ |
+| Optional LLM curation of turns | ✓ your Hermes model | ✓ your endpoint | ✓ your endpoint | ✓ your endpoint |
+| Pin core memories | ✓ | ✓ | ✓ | ✓ |
+| In-agent inspector UI | dashboard | panel | overlay | dialogs |
+| Optional activity hook | Telegram | | | |
 
-Advanced copied-adapter alternative (not the managed installer's default):
+Changes made through the inspector require the owner's confirmation. A
+loopback-only browser companion is also available, launched explicitly and
+protected by a one-time token.
 
-```sh
-luminary-memory hook install opencode  # or pi / omp; project-local by default
-```
+### Settings
 
-Automatic scoped recall, opt-in user-grounded curation, explicit memory tools,
-and accurate stored/duplicate/skipped/error results. pi/omp also expose
-`/luminary` commands and native UI dialogs. Server tool results/custom messages
-are available to compatible desktop/web clients; no universal frontend plugin
-API or standalone desktop app is assumed. A portable OpenCode agent skill lives
-at [`opencode/SKILL.md`](opencode/SKILL.md); install it under
-`~/.config/opencode/skills/luminary-memory/` or a project's `.opencode/skills/`.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/alertxsto/luminary-memory/main/docs/assets/ui-settings-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/alertxsto/luminary-memory/main/docs/assets/ui-settings-light.png">
+  <img alt="The Luminary settings page: memory scope, model curation with a privacy notice, and recall limits" src="https://raw.githubusercontent.com/alertxsto/luminary-memory/main/docs/assets/ui-settings-dark.png" width="100%">
+</picture>
 
-Published `0.3.5` packages include native interactive inspectors for the verified
-surfaces: OpenCode CLI/Desktop, pi and omp, Hermes Desktop/dashboard and an
-explicitly launched loopback companion. Managed interpreter setup and shared
-inspector discovery described above remain unreleased source changes.
-Two native targets remain blocked on upstream
-contracts and are recorded in the roadmap: OpenCode Web GUI contribution
-discovery and Hermes terminal/TUI authority plus scope lifecycle. See
-[development setup and explicit companion launch](docs/agent-integrations.md#interactive-inspectors)
-and the [native support/acceptance roadmap](docs/ROADMAP.md).
+Change how memory behaves without editing files:
 
-### Luminary-maintained plugin packages
+- **Memory scope.** Keep every workspace and agent isolated, or share one memory
+  across all the agents you use. Other users always stay separate.
+- **Model curation.** Off by default. Turning it on shows what leaves your
+  machine and asks you to confirm. In Hermes it uses the model you already
+  chose, so there is no endpoint or model id to type.
+- **Recall limits.** The token budget and the size of the store.
 
-Native package sources live in [`plugins/pi`](plugins/pi),
-[`plugins/opencode`](plugins/opencode), and [`plugins/omp`](plugins/omp).
-They compile the same canonical adapters used by the Python copy installer:
+Saving shows exactly what will change first, and every host reads the same
+`~/.luminary/luminary.env`. Open the form in your browser with
+`luminary-memory hook companion --agent pi --workspace . --session-id settings --open`;
+it runs on this computer only and loads nothing from the internet. Inside pi,
+omp and OpenCode, `/luminary` opens the same settings as dialogs, and Hermes
+shows them in its dashboard.
 
-```bash
-python -m pip install -e .
-npm ci --ignore-scripts
-npm run pack:plugins
-```
-
-The three installable tarballs are written to `artifacts/plugins/`. For manual
-source development, set `LUMINARY_PYTHON` to the interpreter containing the bridge.
-pi supports `pi install /absolute/path/to/plugins/pi`; omp supports
-`omp plugin link /absolute/path/to/plugins/omp` after building. OpenCode V2 uses
-`{"plugins":["/absolute/repo/plugins/opencode/dist"]}`: a directory, not a file.
-Choose the native package **or** the copied hook, never both.
-
-Registry names are `luminary-memory-pi`, `luminary-memory-opencode`, and
-`luminary-memory-omp`. Python and all three npm `latest` tags are `0.3.5`.
-The npm tarballs are byte-identical to the tagged GitHub release assets,
-and their built resources match the PyPI wheel. Use this coordinated release
-instead of the mismatched npm `0.3.3` builds.
-The pi manifest includes `pi-package` for eligibility in the
-[official package catalog](https://pi.dev/packages). OpenCode's existing
-Ecosystem PR targets legacy V1 docs, not a verified V2 listing; no V2 website
-visibility is claimed from npm publication alone.
-See [distribution, discovery and live-publication status](docs/agent-integrations.md#native-plugin-packages).
-
-See [supported contracts, setup, interaction and generic hook protocol](docs/agent-integrations.md).
-The [Telegram hook](hermes/hooks/luminary-activity/README.md) now uses exact
-ownership/destination cursors, expiry filters and evidence-bearing snapshots
-instead of attributing global new IDs to the current turn.
-
----
-
-## Hermes Agent, first-class memory provider
-
-Luminary integrates through Hermes' public `MemoryProvider` entry point. The
-installer selects Luminary and disables Hermes' two native persistent-memory
-surfaces (`MEMORY.md` and `USER.md`) using their existing config switches, so
-the agent has one durable memory authority without a Hermes source patch or a
-version-specific fork.
-
-For a new install, use `bash hermes/install.sh`. If configuring Hermes
-manually, set the provider and the two native switches together:
-
-```yaml
-memory:
-  provider: luminary
-  memory_enabled: false
-  user_profile_enabled: false
-```
-
-This is capability-based integration, not a version pin. Hermes must expose the
-`MemoryProvider` entry-point contract and lifecycle; when it does not, setup
-should stop with a visible diagnostic rather than silently running two memory
-systems. No Hermes version number is embedded in Luminary's runtime path.
-
-From the next session: **auto-recall** injects relevant memories every turn,
-the **auto-retain** hook evaluates completed turns for durable storage and
-serialized self-improvement review, and the model can call
-`luminary_recall` / `luminary_ingest` / `luminary_list` on demand.
-
-Two optional LLM-powered features keep the store sharp:
-
-- **`ingest_llm`**, curates automatic turn batches before storage, then reconciles the current turn against exact-scope candidates. It can save a grounded new fact or explicitly version/retract a claim; it cannot mutate from similarity alone. Without curation, automatic transcript batches are not promoted into durable memory, but remain available in the exact-session continuity ledger; explicit memory/core writes remain available.
-- **`auto_maintain`**, reviews the store at session end: keeps current facts, updates changed ones, deletes stale or duplicate ones.
-
-Provider settings are exposed in the [Hermes dashboard](https://alertxsto.github.io/luminary-memory) for tuning. See
-[docs/config-reference.md](docs/config-reference.md) for the complete reference and
-[hermes/README.md](hermes/README.md) for the one-shot installer.
-
-### Audit-grade behavior
-
-Exact active-memory deduplication is enforced by the database for the full
-`user/workspace/agent/session` scope, so concurrent writers converge on one
-row instead of racing through a read-then-insert check. Evidence-required
-recall fails closed when a quote is not grounded in the stored content, and
-`MemoryClient.count()` reports the same active, scope-visible view as
-`list()`.
-
-Hermes writes scoped JSONL troubleshooting events to
-`~/.hermes/luminary/luminary.log`. Events include `trace_id`, operation,
-status/reason, counts, confidence, and latency; prompt text, memory content,
-Telegram tokens, and API keys are omitted. Inspect it with:
-
-```bash
-tail -f ~/.hermes/luminary/luminary.log | jq
-```
-
-The documentation map below is the public source of truth for the library,
-provider, operator, and integration guides. The benchmark notes keep the
-boundary around Mem0/Hindsight comparisons explicit: matched local
-measurements, not a universal superiority claim.
+Per-host details: [Hermes](hermes/README.md) ·
+[OpenCode](plugins/opencode/README.md) · [pi](plugins/pi/README.md) ·
+[omp](plugins/omp/README.md).
 
 ---
 
 ## Configuration
 
-Every setting has a `LUMINARY_*` env var or a `Settings` object.
+Defaults work out of the box. Everything is a `LUMINARY_*` environment
+variable or a `Settings` field; native hosts also read `~/.luminary/luminary.env`.
+The settings people change most:
 
 | Setting | Env var | Default |
-|---------|---------|---------|
-| `backend` | `LUMINARY_BACKEND` | `sqlite` |
-| `db_path` | `LUMINARY_DB_PATH` | `luminary_memory.db` |
-| `pg_dsn` | `LUMINARY_PG_DSN` | `postgresql://localhost/luminary_memory` (pgvector only) |
-| `pg_hnsw_index` | `LUMINARY_PG_HNSW_INDEX` | `false` |
-| `pg_hnsw_m` | `LUMINARY_PG_HNSW_M` | `16` |
-| `pg_hnsw_ef_construction` | `LUMINARY_PG_HNSW_EF_CONSTRUCTION` | `64` |
-| `embedding_model` | `LUMINARY_EMBEDDING_MODEL` | `sentence-transformers/paraphrase-multilingual-mpnet-base-v2` |
-| `embedding_dim` | `LUMINARY_EMBEDDING_DIM` | `768` |
-| `ingest_llm` | `LUMINARY_INGEST_LLM` | `false` |
-| `rrf_k` | `LUMINARY_RRF_K` | `60` |
-| `strategy_weights` | `LUMINARY_WEIGHT_{SEMANTIC,KEYWORD,GRAPH,TEMPORAL}` | `0.4 / 0.3 / 0.2 / 0.1` |
-| `recall_cliff_threshold` | `LUMINARY_RECALL_CLIFF_THRESHOLD` | `0.45` |
-| `dedup_jaccard_threshold` | `LUMINARY_DEDUP_JACCARD_THRESHOLD` | `0.85` |
-| `token_budget` | `LUMINARY_TOKEN_BUDGET` | `4096` |
-| `max_memories` | `LUMINARY_MAX_MEMORIES` | `1000` |
-| `episode_max_rows` | `LUMINARY_EPISODE_MAX_ROWS` | `10000` |
-| `event_max_rows` | `LUMINARY_EVENT_MAX_ROWS` | `50000` |
-| `evidence_max_rows` | `LUMINARY_EVIDENCE_MAX_ROWS` | `50000` |
-| `ttl_default_seconds` | `LUMINARY_TTL_DEFAULT_SECONDS` | `null` |
-| `prune_min_importance` | `LUMINARY_PRUNE_MIN_IMPORTANCE` | `0.2` |
-| `consolidate_jaccard_threshold` | `LUMINARY_CONSOLIDATE_JACCARD_THRESHOLD` | `0.9` |
-| `consolidate_semantic` | `LUMINARY_CONSOLIDATE_SEMANTIC` | `true` |
-| `importance_auto` | `LUMINARY_IMPORTANCE_AUTO` | `true` |
-| `importance_recall_boost` | `LUMINARY_IMPORTANCE_RECALL_BOOST` | `1.0` |
-| `rule_auto_replace` | `LUMINARY_RULE_AUTO_REPLACE` | `true` (legacy library default; requires explicit supersession) |
-| `rule_auto_replace_threshold` | `LUMINARY_RULE_AUTO_REPLACE_THRESHOLD` | `0.85` |
-| `rule_importance` | `LUMINARY_RULE_IMPORTANCE` | `0.9` |
-| `core_tag` | `LUMINARY_CORE_TAG` | `core` |
-| `core_top_n` | `LUMINARY_CORE_TOP_N` | `12` |
-| `core_budget` | `LUMINARY_CORE_BUDGET` | `8000` |
-| `query_planner` | `LUMINARY_QUERY_PLANNER` | `true` |
-| `query_planner_keyword_threshold` | `LUMINARY_QUERY_PLANNER_KEYWORD_THRESHOLD` | `0.9` |
-| `ingest_whitelist` | `LUMINARY_INGEST_WHITELIST` | `[]` |
-| `llm_base_url` | `LUMINARY_LLM_BASE_URL` | `""` |
-| `llm_api_key` | `LUMINARY_LLM_API_KEY` | `""` |
-| `llm_model` | `LUMINARY_LLM_MODEL` | `gpt-4o-mini` |
-| `llm_timeout` | `LUMINARY_LLM_TIMEOUT` | `10` |
-| `llm_max_tokens` | `LUMINARY_LLM_MAX_TOKENS` | `512` |
-| `rule_keywords` | `LUMINARY_RULE_KEYWORDS` | `""` (compatibility only; not used for durability classification) |
+|---|---|---|
+| Backend | `LUMINARY_BACKEND` | `sqlite` (or `pgvector`, needs `pip install 'luminary-memory[postgres]'`) |
+| Database path | `LUMINARY_DB_PATH` | `~/.luminary/memory.db` in native hosts |
+| Embedding model | `LUMINARY_EMBEDDING_MODEL` | multilingual MPNet, 768-dim |
+| Memory scope | `LUMINARY_SCOPE_MODE` | `isolated` (or `user` to share across agents) |
+| Token budget | `LUMINARY_TOKEN_BUDGET` | `4096` library, `2048` Hermes |
+| Store cap | `LUMINARY_MAX_MEMORIES` | `1000` |
+| LLM curation | `LUMINARY_INGEST_LLM` | off |
+| Curation endpoint | `LUMINARY_LLM_BASE_URL`, `_MODEL`, `_API_KEY` | unset |
 
-> The direct library client keeps `rule_auto_replace=true` for compatibility,
-> but replacement still requires an explicit `supersedes_id`. The accuracy-facing
-> CLI and Hermes provider disable replacement unless that relationship is supplied
-> and preserve conflicting claims for auditability. `rule_keywords` is retained
-> only for callers that already depend on the compatibility matcher; it does not
-> classify memory by language or vocabulary.
+The full list, with provider-specific settings, is in the
+[configuration reference](docs/config-reference.md).
 
-> Provider-specific settings (Hermes dashboard): `max_memories`, `mode`,
-> `recall_limit`, `auto_recall`, `recall_sync`, `auto_retain`,
-> `retain_every_n_turns`, `retain_user_prefix` / `retain_assistant_prefix`,
-> `ingest_llm`, `auto_maintain`, `consolidate_semantic`, `importance_auto`,
-> `core_tag`, `core_top_n`, `core_budget`, `importance_recall_boost`,
-> `recall_min_score`, `extract_on_session_end` (compatibility flag),
-> `recall_indicator`, `retain_indicator` (live in
-> `~/.hermes/luminary/config.json`). The exact defaults and dashboard schema
-> are maintained in [docs/config-reference.md](docs/config-reference.md).
-> See [hermes/SKILL.md](hermes/SKILL.md) for the full provider config table.
+**Privacy.** Nothing leaves your machine unless you turn on LLM curation (turn
+text goes to the endpoint you set), PostgreSQL (it connects to your DSN), or the
+Hermes Telegram activity hook (new memory text is posted to your chat). The
+first recall downloads the embedding model once; after that it works offline.
+Scope is an application boundary between users, workspaces and agents, not
+protection against another process running as the same OS user.
+
+**PostgreSQL.** For a shared or larger store, use the `pgvector` backend. See
+[backends](docs/backends.md).
 
 ---
 
-## Architecture
+## Status
 
-Memory is a **loop**, not a pipeline you run once. Every turn, luminary
-recalls what is relevant before the agent answers, then ingests what mattered
-after, and a background lifecycle keeps the store lean.
+Luminary is alpha software. The Python library, CLI, and the Hermes, OpenCode,
+pi and omp integrations are tested in CI, including the installers on Linux,
+macOS and Windows and the Hermes plugin against the official Hermes SDK.
 
-```
-        ┌───────────────────────────── LOOP ─────────────────────────────┐
-        │                                                               │
-   recall(query) ──► scoped strategy candidates ──► weighted RRF ──► confidence/abstention ──► ranked results
-        ▲            semantic │ keyword │ temporal │ graph   (per-strategy weights)   (cliff detection)
-        │                                                               │
-        └── inject into agent context ◄── token budget (4096) ◄── dedup (Jaccard 0.85)
-                                                            │            │
-   core memory ──► auto-loaded every session (tag 'core') ─┘ (merged, anti-duplicated)
-                                                            │
-   ingest(text) ──► whitelist ──► (LLM curation) ──► embed (ONNX 384-d) ─┘
-   Hermes sync_turn ──► exact-session episode ledger ──► serialized retain ──► incremental review ──► capture / supersede / retract
-                                                            │
-   lifecycle() ──► cleanup (TTL) ──► consolidate (semantic + Jaccard, pinned exempt) ──► prune (importance, pinned exempt)
-   maintenance() ──► LLM reviews store ──► keep │ update │ delete stale facts
-```
+Not done yet: native integrations for other coding agents, OpenCode Web GUI
+discovery, and a Hermes terminal UI inspector (both blocked on upstream
+contracts). See the [roadmap](docs/ROADMAP.md).
 
-**Accuracy safeguards:**
-
-| Stage | Mechanism |
-|-------|-----------|
-| **4 strategies** | Semantic (ONNX cosine, vectorized matmul) + keyword (FTS5 BM25) + temporal (recency × access, batched fetch) + graph (entity co-occurrence, SQL aggregation) |
-| **Scope isolation** | User/workspace/agent/session predicates are applied before fusion and fallback |
-| **Abstention** | Strict provider/CLI paths can return `abstain` when support is weak or ambiguous |
-| **Evidence** | Stored claims retain evidence quote, source, validity time, and audit provenance |
-| **Conflict safety** | Conflicting claim keys remain versioned/conflicted until explicit supersession or resolution |
-| **Core memory** | Hermes separately loads designated `core` rows; native adapters require core-tagged rows to pass ordinary retrieval |
-| **Weighted fusion** | Each strategy carries a tunable weight (semantic 0.4, keyword 0.3, graph 0.2, temporal 0.1), so high-signal strategies dominate the ranking |
-| **Query expansion** | Short queries are expanded with co-occurring graph entities before embedding; when the graph is empty, content tokens from a topically related important memory may be appended (v0.2.15). No language-specific alias list is used. |
-| **Importance boost** | Memories at importance ≥ 0.8 get a ranking bonus, lifting durable rules above weak-but-recent noise |
-| **Adaptive cutoff** | Cliff detection keeps only the relevant cluster: a sparse store returns 3 strong matches instead of padding to 20, while a dense relevant store keeps everything (no over-filtering) |
-| **Token budget** | Hard cap so memory injection never blows up the context window |
-| **Session continuity** | Hermes may inject only a bounded, untrusted recent-episode block from the exact active session when durable recall has no usable result |
-
-**Why it stays clean:**
-
-| Stage | Mechanism |
-|-------|-----------|
-| **Lifecycle** | TTL cleanup, semantic consolidation (embedding cosine, fallback Jaccard), importance-based pruning (all batched at the backend level) |
-| **Rule pinning** | Memories at importance ≥ 0.9 are pinned: never pruned, never deleted by consolidation |
-| **Rule replacement** | Hermes/CLI disable destructive replacement by default; legacy direct-client behavior remains compatibility-controlled |
-| **Store hygiene** | Automatic transcript batches require a curated summary before entering durable memory; malformed or uncurated batches stay only in the exact-session ledger, while explicit writes preserve their supplied provenance. Durability is not inferred from language-specific keywords. |
-| **Auto importance** | Every memory is scored by recency + access + graph centrality; prune and health use live values. On recall, frequently-used memories are re-estimated immediately so they rank higher in the next turn's query recall (v0.2.15, `LUMINARY_IMPORTANCE_AUTO`) |
-| **Max memories cap** | `max_memories` (default 1000) prunes the oldest/lowest-importance when the store exceeds it |
-| **LLM maintenance** | `ingest_llm` adds a grounded post-turn review; optional `auto_maintain` reviews the store at session end: keep, update, or delete stale facts |
-| **Health score** | `health_score()` gives a 0-100 checkup with actionable recommendations; core-tagged rows are recognized as always-loaded prompt data rather than false “never accessed” recall rows |
-| **Content-level anti-dup** | Core and recall share one dedup set (ids + content hashes), so a rule stored both as `core` and as a plain memory appears exactly once per turn (v0.2.15) |
-
-`health_score()` gives you a 0-100 checkup with actionable recommendations.
+Benchmarks report matched local measurements, not a claim of superiority over
+other memory systems. See [results](benchmarks/RESULTS.md) and
+[recorded baselines](benchmarks/baselines/README.md).
 
 ---
 
 ## Documentation
 
-| Section | |
-|---------|-----|
+| | |
+|---|---|
 | [Quickstart](docs/quickstart.md) | Install and first use |
-| [Architecture](docs/architecture.md) | Pipelines and data flow |
-| [Python API](docs/api.md) | `MemoryClient` reference |
-| [Agent Tools](docs/agent-tools.md) | 6 tools reference + parameter schema |
-| [CLI](docs/cli.md) | All subcommands |
-| [Recall](docs/recall.md) | Four strategies + fusion |
-| [Lifecycle](docs/lifecycle.md) | Cleanup, consolidation, pruning, LLM maintenance |
-| [Backends](docs/backends.md) | SQLite vs pgvector |
-| [Configuration reference](docs/config-reference.md) | Library env vars + provider config |
-| [Hermes integration](docs/hermes-integration.md) | Provider, config, installer |
-| [Hermes install kit](hermes/README.md) | Capability-based install, upgrade, repair utility |
-| [Debugging Guide](docs/debugging-v0.2.17.md) | Gateway envelopes, hook internals, verification |
-| [Benchmarks](benchmarks/RESULTS.md) | Pipeline smoke + independent gold-set metrics (not a competitor proof) |
-| [Recorded baselines](benchmarks/baselines/README.md) | Reproducible real-model gold runs; quote these, not historical aggregates |
-
----
+| [Install guide](docs/install.md) | Installer options, scope, upgrade, removal |
+| [Python API](docs/api.md) · [CLI](docs/cli.md) · [Agent tools](docs/agent-tools.md) | Reference |
+| [Recall](docs/recall.md) · [Lifecycle](docs/lifecycle.md) · [Architecture](docs/architecture.md) | How it works |
+| [Backends](docs/backends.md) | SQLite and PostgreSQL |
+| [Configuration](docs/config-reference.md) | Every setting |
+| [Hermes integration](docs/hermes-integration.md) | Provider, config, dashboard |
+| [Agent integrations](docs/agent-integrations.md) | Hooks, bridge protocol, inspectors |
+| [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) | Project |
 
 ## License
 

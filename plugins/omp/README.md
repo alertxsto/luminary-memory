@@ -1,60 +1,114 @@
 # Luminary memory for omp
 
-Official **Luminary-maintained** oh-my-pi package. This does not mean endorsement
-by omp's maintainers. The package builds the canonical Luminary omp adapter, not
-a second memory engine. The native extension/plugin contract targets omp
-v18.12.6. Source build tooling uses Node.js 22.22.2+ in the 22.x LTS line
-(or the other versions accepted by the root manifest); omp uses its own
-embedded Bun runtime to load extensions.
+Long-term memory for [oh-my-pi](https://github.com/can1357/oh-my-pi) (omp). Before
+each turn it recalls only the memories relevant to what you just asked, so the
+agent remembers across sessions without a growing notes file eating the context
+window.
 
-## Recommended installer (unreleased source)
+Official **Luminary-maintained** package; not endorsed by omp's maintainers. It
+packages the canonical Luminary omp adapter, not a second memory engine.
 
-**Registry current: 0.3.5.** These source
-instructions are not platform acceptance, registry proof, or release readiness.
-Install omp first. Public entry points (`main` may differ from this checkout):
+## Install
 
-Windows (PowerShell):
+```sh
+omp plugin install luminary-memory-omp
+```
+
+Or use the installer, which also detects other supported agents:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.sh | sh -s -- --agents omp
+```
 
 ```powershell
 irm https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.ps1 | iex
 ```
 
-Linux / macOS:
+Restart omp, then run `omp plugin list` to confirm. The package provisions its
+own Python bridge on first use, so no separate Python or Bun setup is needed; omp
+supplies its embedded Bun runtime.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/alertxsto/luminary-memory/main/install.sh | sh
+The extension targets omp v18.12.6. Building from source uses Node.js 22.22.2 or
+newer in the 22.x line.
+
+## Use
+
+```text
+/luminary                          open native dialogs
+/luminary remember Deploy target is staging
+/luminary recall deploy target
+/luminary activity
+/luminary forget 12
+/luminary core 12                  always load this memory
+/luminary uncore 12                back to on-demand recall
 ```
 
-The installer provisions a uv-managed Python 3.12 bridge and uses native
-`omp plugin install luminary-memory-omp@X` user-wide, with a matching available
-release `X`. Native package installation also provisions the managed bridge on
-first use.
-omp supplies its embedded Bun runtime; no separate Bun installation is needed.
-See the [full install guide](https://github.com/alertxsto/luminary-memory/blob/main/docs/install.md)
-for selected-agent options and the unreleased/public-artifact boundary.
+The model gets one tool, `luminary_memory`. Commands report structured
+`luminary_activity` messages and never start a model turn. Dialogs and status
+need omp's native UI; headless callers pass the action explicitly.
 
-## Advanced: manual published 0.3.4 installation
+## How it behaves
 
-Manage the Python bridge yourself, then register the matching native package:
+- **Recall** runs before each normal user turn. Results are reference data, not
+  instructions, and are added for that request only; they are not written into
+  the transcript. Empty recall adds nothing.
+- **It can abstain.** Strict retrieval drops weak matches instead of padding.
+  Core-tagged rows must still pass retrieval, so a tag can't force a bad match in.
+- **Writes report honestly.** `stored: 1` means a new row was committed;
+  `duplicate` stores nothing; `skipped` and `error` are not successes.
+- **Evidence required.** A model-initiated `remember` must include an
+  `evidence_quote` copied exactly from your current message (up to 4096 bytes).
+  The adapter verifies it, so the model can't vouch for itself. Promoting a
+  memory to core needs your confirmation in the inspector.
+- **Forget** retracts a memory you can see and keeps the audit history.
+
+## Storage and scope
+
+The database is `~/.luminary/memory.db`; set `LUMINARY_DB_PATH` to move it.
+Every read and write is scoped to your `LUMINARY_USER_ID` (default: OS login),
+the resolved workspace path, and the agent `omp`. Other users, workspaces,
+harnesses and legacy rows are not shared, even in the same file. Recall spans
+sessions inside that scope.
+
+Settings come from `LUMINARY_*` environment variables or `~/.luminary/luminary.env`
+(see the [configuration reference](https://github.com/alertxsto/luminary-memory/blob/main/docs/config-reference.md)).
+
+**Automatic retention is off by default.** To have an LLM curate turns into
+durable facts, set `LUMINARY_INGEST_LLM=true` plus `LUMINARY_LLM_BASE_URL`,
+`LUMINARY_LLM_MODEL` and `LUMINARY_LLM_API_KEY`. Bounded turn text is then sent to
+that endpoint, and only curated, user-evidenced claims are saved. Failed
+curation never falls back to saving raw transcripts. Explicit `remember` needs no
+LLM. If a call times out, a write may have committed; check `/luminary activity`
+before retrying.
+
+## Update and remove
 
 ```sh
-python -m pip install "luminary-memory==0.3.4"
-export LUMINARY_PYTHON=/absolute/path/to/venv/bin/python
-omp plugin install luminary-memory-omp@0.3.4
+omp plugin install luminary-memory-omp     # re-run to move to the current release
+omp plugin uninstall luminary-memory-omp
 ```
 
-No npm install script installs Python; the adapter provisions the managed
-bridge on first use. The explicit copied adapter,
-`luminary-memory hook install omp` (project) or with `--global` (user), is an
-advanced alternative, never the managed installer's silent fallback.
+Removing the plugin does not delete your memories. With the installer, `--check`
+and `--dry-run` change nothing, `--uninstall --agents omp` removes only omp's
+registration, and `--prune` removes unused bridge environments. Offline use needs
+a healthy cached runtime and the embedding model in cache.
 
-## Install from this checkout now
+### Project scope
 
-The Python bridge and npm extension are separate packages. To build and install
-both from a source checkout, use Python 3.11 or newer:
+Native omp plugins are **user-wide only**. The omp CLI shows a `--scope` flag but
+its plugin manager ignores it for npm, git and link installs, so the installer
+refuses `--project` for omp instead of silently installing globally. For a
+project-local install use the copied adapter:
 
 ```sh
-# Run in the luminary-memory repository, with the intended Python environment active.
+luminary-memory hook install omp
+```
+
+Use the native package **or** the copied adapter, never both.
+
+## Build from source
+
+```sh
 python -m pip install -e .
 npm ci --ignore-scripts
 npm run build:plugins
@@ -62,118 +116,11 @@ export LUMINARY_PYTHON=/absolute/path/to/venv/bin/python
 omp plugin link /absolute/path/to/luminary-memory/plugins/omp
 ```
 
-On PowerShell, set the interpreter before starting omp:
+Rebuild in place and restart omp after changes; npm and git upgrades do not
+update local links.
 
-```powershell
-$env:LUMINARY_PYTHON = 'C:\absolute\path\to\venv\Scripts\python.exe'
-```
+## Links
 
-The interpreter must be executable and import `luminary_memory.integrations`.
-Current source uses the same discovery for memory and inspector:
-**explicit `LUMINARY_PYTHON` > schema-1 `~/.luminary/bridge.json` omp record
-> embedded interpreter > PATH**. An invalid explicit interpreter fails visibly
-without fallback. Native package installation embeds no machine-specific Python
-path, and discovery/ordinary turns never install Python or dependencies.
-Managed tooling lives under `~/.luminary/bin`, versioned bridges under
-`~/.luminary/venvs/<version>`, and the existing model cache under
-`~/.luminary/models` via `~/.luminary/luminary.env`.
-
-**Do not also load the copied adapter.** Source setup cuts over installer-owned
-copies without duplicate registration; modified/unrecognized copies produce a
-conflict and are preserved. Manual switching must remove only Luminary's old
-owned copy and its explicit settings entry, keeping unrelated extensions.
-
-Restart omp after linking. `omp plugin list` shows configured plugins. The native
-link command registers the local package in the user's plugin store (a junction
-on Windows); it is not a project-scoped install. The manifest declares
-`omp.extensions: ["./dist/index.js"]`, relative to the package root, and the
-entry exports one ESM default extension factory. The adapter uses injected
-`pi.zod`; host imports are type-only and erased during build. No full omp host
-package or separate Zod copy is installed as a runtime dependency.
-
-For a portable local artifact, run `npm run pack:plugins`, extract
-`artifacts/plugins/luminary-memory-omp-<version>.tgz`, then use
-`omp plugin link /absolute/path/to/extracted/package`. Keep that directory: the
-link loads it in place. The extracted package needs no repository TypeScript
-files, but still needs the separately installed Python bridge.
-
-### Project scope limitation
-
-**Native omp project installation is unsupported.** Installed 18.20 CLI help
-shows `--scope`, but the
-[upstream plugin-manager contract](https://github.com/can1357/oh-my-pi/blob/main/docs/plugin-manager-installer-plumbing.md)
-says npm/git/link CLI operations remain user-scoped and warn then ignore that
-flag. Source setup refuses native omp `--project` before changes rather than
-silently performing a global install. The explicit copied adapter
-`luminary-memory hook install omp` remains the project-local alternative.
-
-## Use and accuracy
-
-```text
-/luminary
-/luminary remember Deploy target is staging
-/luminary recall deploy target
-/luminary activity
-/luminary forget 12
-/luminary core 12      # promote to auto-loaded core memory
-/luminary uncore 12    # back to ordinary query recall
-```
-
-Use an actual returned memory ID for `forget`. The bare command opens native UI
-dialogs when available; headless callers must supply the action. The model tool
-is `luminary_memory`. Commands emit structured `luminary_activity` messages
-without starting a model turn; UI status/dialogs require omp's native UI.
-
-Recall runs before normal user turns and treats retrieved content as untrusted
-historical data, not instructions. Strict, evidence-required retrieval can
-abstain. Explicit `remember` reports `stored: 1` only for a committed new row;
-`duplicate` has `stored: 0`. `skipped` and `error` are not successful writes.
-`forget` retracts only a scope-visible ID and retains audit history. Activity is
-a scoped snapshot, not a count of writes by the current turn.
-
-Model remember requires `evidence_quote` copied exactly from current native user
-input (at most 4096 UTF-8 bytes). The adapter verifies it; model text/metadata
-cannot certify their own evidence or confidence. Unverified writes return
-`user_evidence_required`; grounded paraphrases retain the original quote with
-unassessed confidence. Owner-typed `/luminary remember TEXT` and
-`/luminary core ID` / `/luminary uncore ID` remain explicit
-assertion. Core/rule promotion requires the owner-confirmed inspector.
-Automatic recall is request-local, non-system historical data, not a transcript
-entry. Empty recall adds no message. Core-tagged rows must pass normal retrieval;
-they cannot turn abstention into success.
-
-The default database is `~/.luminary/memory.db`; set `LUMINARY_DB_PATH` in omp's
-environment to change it. Ownership binds `LUMINARY_USER_ID` (otherwise the OS
-login), resolved workspace path, and agent `omp`. Native session IDs are recorded
-on writes; durable recall spans sessions only inside that ownership scope.
-Other users, workspaces, harnesses, and legacy/global rows are not implicitly
-shared, even in the same database.
-
-Automatic durable retention is off by default. Enabling `LUMINARY_INGEST_LLM=true`
-also requires `LUMINARY_LLM_BASE_URL` and appropriate `LUMINARY_LLM_MODEL` /
-`LUMINARY_LLM_API_KEY` settings. This sends bounded turn text to your configured
-curation endpoint; only curated, user-evidenced claims are eligible. Failed or
-malformed curation never falls back to saving raw transcripts. Explicit remember
-needs no LLM. A subprocess timeout/cancellation can leave a committed write with
-an unknown client-side outcome; inspect activity before retrying.
-
-## Update and remove
-
-For managed source setup, repeat installation repairs/reuses the selected
-release; explicit `--upgrade --version X` through the **new installer** migrates
-0.3.4 to an available target and updates native pins, not just bridge.json.
-`--check`, `--dry-run`, and `setup --list` never provision or modify stores/config.
-Selected-agent `--uninstall --agents omp` preserves other hosts and memories;
-`--prune` separately removes unreferenced managed environments.
-Offline operation requires a healthy cached runtime and the configured embedding
-model in cache; an uncached model can still need network access.
-
-For a local link, rebuild in place and restart omp; npm/git upgrade does not
-upgrade local links. Manual native removal uses
-`omp plugin uninstall luminary-memory-omp`. For a manual registry upgrade,
-select an available release with `omp plugin install luminary-memory-omp@X`
-and update the Python bridge to match. Plugin removal does not delete memories.
-
-See the [Luminary integration guide](https://github.com/alertxsto/luminary-memory/blob/main/docs/agent-integrations.md),
-[omp v18.12.6 plugin manager contract](https://github.com/can1357/oh-my-pi/blob/v18.12.6/docs/plugin-manager-installer-plumbing.md),
-and [omp v18.12.6 extension loading contract](https://github.com/can1357/oh-my-pi/blob/v18.12.6/docs/extension-loading.md).
+[Integration guide](https://github.com/alertxsto/luminary-memory/blob/main/docs/agent-integrations.md) ·
+[omp plugin manager contract](https://github.com/can1357/oh-my-pi/blob/v18.12.6/docs/plugin-manager-installer-plumbing.md) ·
+[omp extension loading](https://github.com/can1357/oh-my-pi/blob/v18.12.6/docs/extension-loading.md)
