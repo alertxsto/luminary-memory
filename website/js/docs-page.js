@@ -3,6 +3,7 @@
 
   var docs = Array.isArray(window.LUMINARY_DOCS) ? window.LUMINARY_DOCS : [];
   var guides = window.LUMINARY_GUIDES || {};
+  var groupTitles = window.LUMINARY_DOC_GROUPS || {};
   var nav = document.getElementById("docs-page-nav");
   var reader = document.getElementById("docs-reader");
   var search = document.getElementById("docs-page-search");
@@ -88,18 +89,14 @@
   }
 
   function getGuide(doc) {
-    return (doc && guides[doc.id]) || { kicker: doc ? doc.category : "reference", lead: doc ? doc.blurb : "", sections: [] };
-  }
-
-  function ordinal(index) {
-    return String(index + 1).padStart(2, "0");
+    return (doc && guides[doc.id]) || { sections: [] };
   }
 
   function visibleDocs() {
     var query = search ? search.value.trim().toLowerCase() : "";
     return docs.filter(function (doc) {
       var guide = guides[doc.id] || {};
-      var haystack = [doc.title, doc.label, doc.blurb, doc.source].concat(doc.facts || [], doc.keywords || [], [JSON.stringify(guide)]).join(" ").toLowerCase();
+      var haystack = [doc.title, doc.blurb, doc.source, JSON.stringify(guide)].join(" ").toLowerCase();
       return !query || haystack.indexOf(query) !== -1;
     });
   }
@@ -115,10 +112,10 @@
   function renderNav() {
     if (!nav) return;
     var visible = visibleDocs();
-    nav.innerHTML = visible.length ? ["build", "operate", "integrate"].map(function (category) {
+    nav.innerHTML = visible.length ? Object.keys(groupTitles).map(function (category) {
       var group = visible.filter(function (doc) { return doc.category === category; });
       if (!group.length) return "";
-      return "<section class=\"docs-nav-group\"><h2>" + category.charAt(0).toUpperCase() + category.slice(1) + "</h2>" +
+      return "<section class=\"docs-nav-group\"><h2>" + escapeHTML(groupTitles[category]) + "</h2>" +
         group.map(function (doc) {
           var active = doc.id === selectedId;
           return "<a class=\"docs-nav-item" + (active ? " is-active" : "") + "\" href=\"docs.html?doc=" + encodeURIComponent(doc.id) + "\" data-doc-page-id=\"" + escapeHTML(doc.id) + "\"" + (active ? " aria-current=\"page\"" : "") + ">" + escapeHTML(doc.title) + "</a>";
@@ -130,70 +127,8 @@
     }
   }
 
-  function renderList(items, className) {
-    if (!Array.isArray(items) || !items.length) return "";
-    return "<ul" + (className ? " class=\"" + escapeHTML(className) + "\"" : "") + ">" + items.map(function (item) {
-      return "<li>" + escapeHTML(item) + "</li>";
-    }).join("") + "</ul>";
-  }
-
-  function renderParagraphs(section) {
-    return (section.paragraphs || []).map(function (paragraph) {
-      return "<p>" + escapeHTML(paragraph) + "</p>";
-    }).join("");
-  }
-
-  function renderTable(table) {
-    if (!table || !Array.isArray(table.columns) || !Array.isArray(table.rows) || !table.rows.length) return "";
-    var caption = table.caption ? "<caption>" + escapeHTML(table.caption) + "</caption>" : "";
-    var head = "<thead><tr>" + table.columns.map(function (column) {
-      return "<th scope=\"col\">" + escapeHTML(column) + "</th>";
-    }).join("") + "</tr></thead>";
-    var body = "<tbody>" + table.rows.map(function (row) {
-      return "<tr>" + table.columns.map(function (_, index) {
-        return "<td>" + escapeHTML(row[index] === undefined ? "not set" : row[index]) + "</td>";
-      }).join("") + "</tr>";
-    }).join("") + "</tbody>";
-    var tableClass = "reader-table" + (table.className ? " " + escapeHTML(table.className) : "");
-    return "<div class=\"reader-table-wrap\" tabindex=\"0\" role=\"region\" aria-label=\"" + escapeHTML(table.caption || "Reference table") + "\"><table class=\"" + tableClass + "\">" + caption + head + body + "</table></div>";
-  }
-
-  function renderParameters(parameters) {
-    if (!Array.isArray(parameters) || !parameters.length) return "";
-    var hasInputs = parameters.some(function (parameter) {
-      return parameter.input && parameter.input !== "—" && parameter.input !== "not set";
-    });
-    return renderTable({
-      caption: "Parameters and defaults",
-      className: hasInputs ? "reader-parameter-table has-input" : "reader-parameter-table",
-      columns: hasInputs ? ["Name", "Type", "Default", "Input", "What it controls"] : ["Name", "Type", "Default", "What it controls"],
-      rows: parameters.map(function (parameter) {
-        return hasInputs
-          ? [parameter.name, parameter.type, parameter.defaultValue, parameter.input, parameter.description]
-          : [parameter.name, parameter.type, parameter.defaultValue, parameter.description];
-      })
-    });
-  }
-
-  function renderCode(value, kind, label) {
-    if (!value) return "";
-    var code = String(value);
-    return "<div class=\"reader-code" + (kind === "output" ? " reader-output" : "") + "\"><div class=\"reader-code-head\"><span class=\"reader-code-label\">" + escapeHTML(label) + "</span><button class=\"reader-code-copy\" type=\"button\" data-copy=\"" + escapeHTML(code) + "\" aria-label=\"Copy " + escapeHTML(label.toLowerCase()) + "\">Copy</button></div><pre tabindex=\"0\" aria-label=\"" + escapeHTML(label) + "\"><code>" + escapeHTML(code) + "</code></pre></div>";
-  }
-
-  function renderCallout(kind, title, content) {
-    if (!content || (Array.isArray(content) && !content.length)) return "";
-    var body = Array.isArray(content) ? renderList(content, "reader-callout-list") : "<p>" + escapeHTML(content) + "</p>";
-    return "<aside class=\"reader-callout reader-callout-" + escapeHTML(kind) + "\"><p class=\"reader-callout-title\">" + escapeHTML(title) + "</p>" + body + "</aside>";
-  }
-
   function renderSection(section, index) {
-    var sectionId = "reader-section-" + (index + 1);
-    return "<section class=\"reader-section\" id=\"" + sectionId + "\" data-toc-index=\"" + index + "\" tabindex=\"-1\"><div class=\"reader-section-heading\"><span class=\"reader-section-number\" aria-hidden=\"true\">" + ordinal(index) + "</span><h2>" + escapeHTML(section.title) + "</h2></div>" +
-      renderParagraphs(section) + renderList(section.bullets) + renderParameters(section.parameters) + renderTable(section.table) +
-      renderCode(section.output, "output", "Observed output") + renderCode(section.code, "code", "Example") +
-      renderCallout("returns", "Returns", section.returns) + renderCallout("tip", "Tip", section.tips) +
-      renderCallout("warning", "Boundary", section.warnings) + renderCallout("note", "Note", section.notes) + "</section>";
+    return "<section class=\"reader-section\" id=\"" + escapeHTML(section.id) + "\" data-toc-index=\"" + index + "\" tabindex=\"-1\"><h2>" + escapeHTML(section.title) + "</h2>" + section.html + "</section>";
   }
 
   function buildTOC() {
@@ -229,18 +164,14 @@
     var guide = getGuide(doc);
     var guideSections = (guide.sections || []).map(renderSection).join("");
     var docIndex = docs.findIndex(function (item) { return item.id === doc.id; });
-    var facts = doc.facts && doc.facts.length ? "<ul class=\"reader-facts\" aria-label=\"Document facts\">" + doc.facts.map(function (fact) {
-      return "<li>" + escapeHTML(fact) + "</li>";
-    }).join("") + "</ul>" : "";
-    var related = doc.related && doc.related.length ? "<p class=\"reader-related\">Related tracked references: " + doc.related.map(function (path) { return sourceLink(path, "reader-related-link"); }).join(" / ") + "</p>" : "";
     var previous = docIndex > 0 ? docs[docIndex - 1] : null;
     var next = docIndex < docs.length - 1 ? docs[docIndex + 1] : null;
     var navigation = "<footer class=\"reader-footer\">" +
-      (previous ? "<a class=\"reader-nav-link\" href=\"docs.html?doc=" + encodeURIComponent(previous.id) + "\" data-doc-page-id=\"" + escapeHTML(previous.id) + "\"><span class=\"reader-nav-label\">← Previous</span>" + escapeHTML(previous.title) + "</a>" : "<span></span>") +
-      (next ? "<a class=\"reader-nav-link\" href=\"docs.html?doc=" + encodeURIComponent(next.id) + "\" data-doc-page-id=\"" + escapeHTML(next.id) + "\"><span class=\"reader-nav-label\">Next →</span>" + escapeHTML(next.title) + "</a>" : "<span></span>") +
+      (previous ? "<a class=\"reader-nav-link\" href=\"docs.html?doc=" + encodeURIComponent(previous.id) + "\" data-doc-page-id=\"" + escapeHTML(previous.id) + "\"><span class=\"reader-nav-label\">Previous</span>" + escapeHTML(previous.title) + "</a>" : "<span></span>") +
+      (next ? "<a class=\"reader-nav-link\" href=\"docs.html?doc=" + encodeURIComponent(next.id) + "\" data-doc-page-id=\"" + escapeHTML(next.id) + "\"><span class=\"reader-nav-label\">Next</span>" + escapeHTML(next.title) + "</a>" : "<span></span>") +
       "</footer>";
     reader.dataset.docId = doc.id;
-    reader.innerHTML = "<figure class=\"reader-banner\"><img class=\"raster-art art-dark\" src=\"assets/art/lunar-docs-dark.png\" width=\"1080\" height=\"300\" alt=\"\"><img class=\"raster-art art-light\" src=\"assets/art/lunar-docs-light.png\" width=\"1080\" height=\"300\" alt=\"\"><figcaption class=\"reader-banner-label\">Knowledge, kept in orbit</figcaption></figure><header class=\"reader-header\"><div class=\"reader-header-top\"><p class=\"reader-kicker\">" + escapeHTML(guide.kicker) + "</p><span class=\"reader-sequence\">" + ordinal(docIndex) + " / " + String(docs.length).padStart(2, "0") + "</span></div><h1>" + escapeHTML(doc.title) + "</h1><p class=\"reader-lead\">" + escapeHTML(guide.lead) + "</p>" + facts + "<div class=\"reader-meta\"><span>Source " + sourceLink(doc.source) + "</span><span>" + escapeHTML(doc.category) + " / " + String((guide.sections || []).length) + " sections</span></div></header><div class=\"reader-body\">" + guideSections + related + navigation + "</div>";
+    reader.innerHTML = "<header class=\"reader-header\"><p class=\"reader-group\">" + escapeHTML(groupTitles[doc.category] || "") + "</p><h1>" + escapeHTML(doc.title) + "</h1><p class=\"reader-lead\">" + escapeHTML(doc.blurb) + "</p><p class=\"reader-meta\">Edit this page on GitHub: " + sourceLink(doc.source) + "</p></header><div class=\"reader-body\">" + guideSections + navigation + "</div>";
     document.title = doc.title + " | Luminary Memory";
     if (selectedLabel) selectedLabel.textContent = doc.title;
     buildTOC();
@@ -314,9 +245,9 @@
   }
 
   document.addEventListener("click", function (event) {
-    var copyControl = event.target.closest("[data-copy]");
+    var copyControl = event.target.closest(".reader-code-copy");
     if (copyControl && reader.contains(copyControl)) {
-      copyText(copyControl.getAttribute("data-copy") || "", copyControl);
+      copyText(copyControl.closest(".reader-code").querySelector("code").textContent, copyControl);
       return;
     }
     var tocTarget = event.target.closest("[data-toc-target]");

@@ -45,6 +45,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - name: Check coordinated source versions
         run: PYTHON=python bash scripts/bump-version.sh --check
+      - name: Website docs match the markdown they are generated from
+        run: npm run check:site
       - run: npm run build
       - run: LUMINARY_TEST_PYTHON="$(python -c 'import sys; print(sys.executable)')" npm run test:plugins
       - run: npm run pack:plugins
