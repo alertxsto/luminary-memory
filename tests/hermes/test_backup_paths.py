@@ -29,3 +29,14 @@ def test_backup_paths_callable_without_initialize(tmp_path):
     p._config["db_path"] = str(tmp_path.parent / "x.db")
     paths = p.backup_paths()
     assert paths == [str(tmp_path.parent / "x.db")]
+
+
+def test_backup_paths_declare_the_shared_store_outside_hermes_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.delenv("LUMINARY_DB_PATH", raising=False)
+    monkeypatch.setenv("LUMINARY_SCOPE_MODE", "user")
+    p = LuminaryMemoryProvider()
+    p.initialize("s1", hermes_home=str(tmp_path / "h"), platform="cli", user_id="u",
+                 agent_workspace="w", agent_identity="a")
+    assert p.backup_paths() == [str(tmp_path / "home" / ".luminary" / "memory.db")]
+    p.shutdown()

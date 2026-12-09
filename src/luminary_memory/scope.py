@@ -26,7 +26,33 @@ def scope_mode() -> str:
     """
     from luminary_memory.config import _settings_env
 
-    return "user" if _settings_env().get("LUMINARY_SCOPE_MODE", "").strip().lower() == "user" else "isolated"
+    env = _settings_env()
+    value = env.get("LUMINARY_SCOPE_MODE")
+    if value is None:
+        value = _file_scope_mode(env)
+    return "user" if value.strip().lower() == "user" else "isolated"
+
+
+_file_cache: dict = {}
+
+
+def _file_scope_mode(env) -> str:
+    """The mode saved in luminary.env, for hosts that never load the file into the process
+    environment. Cached by modification time because every scoped read asks."""
+    from luminary_memory.config import CONFIG_FILE_ENV, _resolve_config_path, load_config_file
+
+    target = _resolve_config_path(None, env)
+    try:
+        stamp = (str(target), target.stat().st_mtime_ns) if target else None
+    except OSError:
+        stamp = None
+    if stamp is None:
+        return ""
+    if _file_cache.get("stamp") != stamp:
+        loaded = {CONFIG_FILE_ENV: str(target)}
+        load_config_file(target, environment=loaded)
+        _file_cache.update(stamp=stamp, value=loaded.get("LUMINARY_SCOPE_MODE", ""))
+    return _file_cache["value"]
 
 
 def normalize_scope(scope: Mapping[str, Any] | None) -> dict[str, str]:

@@ -41,7 +41,8 @@ Settings live in `~/.hermes/luminary/config.json` and in the dashboard panel
   PostgreSQL database in your DSN instead.
 - **Network** — none by default, except that the first recall downloads the
   embedding model once. Optional LLM curation (`ingest_llm`, `auto_maintain`)
-  sends turn text to the OpenAI-compatible `llm_base_url` you configure.
+  sends turn text to the OpenAI-compatible `llm_base_url` you configure, or,
+  when that is empty, to the provider of your active Hermes model.
   Optional pgvector connects to your DSN.
 - **Reads outside its own data** — the active Hermes profile home (to resolve
   the store path) and Hermes's secret scope for the two keys above.

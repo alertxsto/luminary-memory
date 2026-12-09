@@ -99,3 +99,43 @@ def test_user_mode_shares_one_memory_across_workspaces_and_agents(monkeypatch):
     assert memory_matches_scope(stored, elsewhere)
     # ...but never across users.
     assert not memory_matches_scope(stored, {**elsewhere, "user_id": "someone-else"})
+
+
+def test_inspector_identity_resolves_under_shared_scope(tmp_path, monkeypatch):
+    from luminary_memory import MemoryClient
+    from luminary_memory.config import Settings
+    from luminary_memory.inspector.identity import resolve_context
+
+    monkeypatch.setenv("LUMINARY_SCOPE_MODE", "user")
+    client = MemoryClient(settings=Settings(db_path=str(tmp_path / "m.db")),
+                          scope={"user_id": "me", "workspace_id": str(tmp_path), "agent_id": "pi"})
+    context = resolve_context(client, {
+        "user_id": "me", "workspace": str(tmp_path), "workspace_id": str(tmp_path),
+        "agent_id": "pi", "session_id": "s", "host_id": "h", "profile_id": "default",
+    }, initialize=True)
+    assert context.user_id == "me"
+    with pytest.raises(PermissionError):
+        resolve_context(client, {
+            "user_id": "someone-else", "workspace": str(tmp_path), "workspace_id": str(tmp_path),
+            "agent_id": "pi", "session_id": "s", "host_id": "h", "profile_id": "default",
+        })
+
+
+def test_scope_mode_follows_luminary_env_for_hosts_that_do_not_load_it(tmp_path, monkeypatch):
+    from luminary_memory.scope import scope_mode
+
+    path = tmp_path / "luminary.env"
+    monkeypatch.setenv("LUMINARY_CONFIG_FILE", str(path))
+    monkeypatch.delenv("LUMINARY_SCOPE_MODE", raising=False)
+    assert scope_mode() == "isolated"
+    path.write_text("LUMINARY_SCOPE_MODE=user\n")
+    assert scope_mode() == "user"
+    monkeypatch.setenv("LUMINARY_SCOPE_MODE", "isolated")  # the process environment still wins
+    assert scope_mode() == "isolated"
+
+
+def test_settings_show_the_process_environment_value_that_is_in_effect(adapter, monkeypatch):
+    monkeypatch.setenv("LUMINARY_SCOPE_MODE", "user")
+    state = adapter[0].read()
+    assert state["values"]["scope_mode"] == "user"
+    assert "scope_mode" in state["readiness"]["overridden_by_environment"]

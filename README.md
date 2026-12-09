@@ -174,7 +174,9 @@ Core is the always-on layer, the database version of `AGENTS.md`, `SOUL.md` and
 hold in every conversation. Pin a memory as `core` and it loads every session
 whatever the question is; everything else stays on demand. Core is exempt from
 pruning and consolidation, and it is de-duplicated against recall so a fact
-never appears twice.
+never appears twice. In Hermes it sits in the system prompt once, like
+`MEMORY.md`, and is not repeated on every turn; pi, omp and OpenCode add it to
+each request without saving it into the conversation.
 
 ### Writing memories
 
@@ -226,7 +228,8 @@ protected by a one-time token.
 Change how memory behaves without editing files:
 
 - **Memory scope.** Keep every workspace and agent isolated, or share one memory
-  across all the agents you use. Other users always stay separate.
+  across all the agents you use, Hermes included, through one store at
+  `~/.luminary/memory.db`. Other users always stay separate.
 - **Model curation.** Off by default. Turning it on shows what leaves your
   machine and asks you to confirm. In Hermes it uses the model you already
   chose, so there is no endpoint or model id to type.

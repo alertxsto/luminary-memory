@@ -8,6 +8,7 @@ from collections.abc import Mapping
 from dataclasses import asdict
 
 from luminary_memory.inspector.contracts import TrustedContext
+from luminary_memory.scope import normalize_scope
 
 NATIVE_FIELDS = ("user_id", "workspace", "agent_id", "session_id", "host_id", "profile_id")
 
@@ -33,8 +34,11 @@ def resolve_context(client, native: Mapping, *, initialize: bool = False) -> Tru
     if not isinstance(record_workspace, str) or not record_workspace.strip() or len(record_workspace) > 4096:
         raise ValueError("record workspace must be an explicit nonempty scope")
     values["workspace_id"] = record_workspace.strip()
-    for bound, native_field in (("user_id", "user_id"), ("workspace_id", "workspace_id"), ("agent_id", "agent_id")):
-        if client.scope.get(bound) and client.scope[bound] != values[native_field]:
+    # The client's scope is normalized (shared scope collapses workspace and agent), so the native
+    # identity is compared in the same form.
+    expected = normalize_scope({field: values[field] for field in ("user_id", "workspace_id", "agent_id")})
+    for bound in ("user_id", "workspace_id", "agent_id"):
+        if client.scope.get(bound) and client.scope[bound] != expected[bound]:
             raise PermissionError("native identity disagrees with configured binding")
     backend = client.backend
     with backend.transaction():

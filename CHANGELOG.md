@@ -4,15 +4,6 @@
 
 ### Added
 
-- _(fill in)_
-
-
-## [Unreleased]
-
-Version 0.3.6 in source; not yet published.
-
-### Added
-
 - Memory scope can be shared per user instead of isolated per workspace and
   agent: `LUMINARY_SCOPE_MODE=user` (or `scope_mode` in the Hermes config and in
   every native inspector). Different users stay separate. Default is unchanged.
@@ -24,14 +15,29 @@ Version 0.3.6 in source; not yet published.
   empty, so no endpoint or model id is needed. **Behaviour change:** installs
   that already had `ingest_llm: true` with an empty base URL now curate through
   the Hermes model instead of doing nothing.
+- Hermes: with `scope_mode=user`, memory now lives in the store the other
+  harnesses open (`~/.luminary/memory.db`, or `LUMINARY_DB_PATH`) and uses
+  `LUMINARY_USER_ID` or the OS user on the CLI, so core and memories written in
+  one harness are really visible in the others. Before, each Hermes profile
+  kept its own database and "shared" only held inside it.
 - Hermes: a recalled memory enters a session's context once; it becomes
   eligible again after compression or a session switch.
+
+### Fixed
+
+- Hermes: core memory was injected into the system prompt and again into every
+  turn, and Hermes replays injected context, so the same rules piled up in the
+  history. Core now enters the system prompt once and is re-sent only when it
+  changes or a new session has no copy, like `MEMORY.md`.
 
 ### Changed
 
 - The `pgvector` Python package was never imported and is dropped. `psycopg` is
   now an optional extra: `pip install 'luminary-memory[postgres]'` for
   `backend=pgvector`. SQLite installs get smaller and faster to install.
+  **Upgrade step for PostgreSQL users:** run
+  `pip install -U 'luminary-memory[postgres]'` (for Hermes, in the Hermes
+  environment), or the backend stops with an install hint.
 - pi and omp share one bridge implementation. omp now also repairs its managed
   bridge on a stdin write failure, as pi already did.
 - Documentation no longer pins release numbers; `scripts/check_versions.py`

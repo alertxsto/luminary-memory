@@ -57,6 +57,12 @@ def get_settings(service, context):
     }
 
 
+def _sends_turn_text(changes: dict, current: dict) -> bool:
+    """Turning curation on, or pointing it at another endpoint while it is on, moves turn text to a provider."""
+    on = changes.get("ingest_llm", current.get("ingest_llm")) is True
+    return on and (changes.get("ingest_llm") is True or bool(changes.get("llm_base_url")))
+
+
 def preview(service, context, request):
     if request.selection_handle is not None:
         raise PermissionError("settings require own native profile")
@@ -75,7 +81,7 @@ def preview(service, context, request):
         "changes": changes, "expected_revision": current["revision"],
     }, before={key: current["values"].get(key) for key in changes}, after=changes,
        effects={"profile_local": True, "explicit_settings_change": True,
-                **({"sends_turn_text_to_llm_provider": True} if changes.get("ingest_llm") is True else {})})
+                **({"sends_turn_text_to_llm_provider": True} if _sends_turn_text(changes, current["values"]) else {})})
 
 
 def apply(service, context, proposal, *, on_external_effect):

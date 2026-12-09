@@ -239,7 +239,7 @@ The Luminary equivalent of Hermes `MEMORY.md`, stored in the DB.
 
 | Field | Env var | Default | Meaning |
 |-------|---------|---------|---------|
-| `scope_mode` | `LUMINARY_SCOPE_MODE` | `isolated` | `isolated` keeps each workspace and agent separate. `user` shares one memory across all of a user's workspaces and agents; different users stay separate. Editable in every inspector. |
+| `scope_mode` | `LUMINARY_SCOPE_MODE` | `isolated` | `isolated` keeps each workspace and agent separate. `user` shares one memory across all of a user's workspaces and agents; different users stay separate. Hermes then opens `~/.luminary/memory.db` (or `LUMINARY_DB_PATH`) and uses `LUMINARY_USER_ID` or the OS user on the CLI, so every harness reads the same store. Editable in every inspector. |
 | `ingest_llm` | `LUMINARY_INGEST_LLM` | `false` | Enrich retained turns and run the provider's grounded incremental review (drops chit-chat, stores a factual summary, and checks for captures/corrections instead of storing raw transcript). |
 | `ingest_whitelist` | `LUMINARY_INGEST_WHITELIST` | `[]` | Comma-separated list of content prefixes/tags allowed to be ingested; empty = everything. |
 

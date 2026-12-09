@@ -250,12 +250,11 @@ def test_core_surface_is_stable_and_deduplicated_across_repeated_turns(tmp_path)
     for content in durable:
         assert first.count(content) == 1
 
-    # Recall can return the same rows that core loaded.  The turn-local
-    # identity/content sets must make the final context contain each fact once
-    # even after many independent prefetch cycles.
+    # Recall can return the same rows that core loaded. The system prompt already
+    # holds core, so no prefetch cycle may add a second copy of any of it.
     for _ in range(32):
         context = provider.prefetch("owner record alpha", "session-1")
-        assert context.count(durable[0]) == 1
+        assert first.count(durable[0]) + context.count(durable[0]) == 1
 
     provider.shutdown()
 

@@ -26,7 +26,7 @@ from luminary_memory.api import MemoryClient
 from luminary_memory.config import Settings
 from luminary_memory.lifecycle.validity import is_current
 from luminary_memory.recall.filters import is_noise_memory
-from luminary_memory.scope import memory_matches_scope
+from luminary_memory.scope import memory_matches_scope, scope_mode
 
 from .activity import operation_snapshot
 from .config import _DEFAULTS, load_config, save_config
@@ -148,6 +148,7 @@ class LuminaryMemoryProvider(MemoryProvider):
         # the context is rebuilt (new session, session switch, compression).
         self._served_ids: set[int] = set()
         self._served_contents: set[str] = set()
+        self._core_served: str | None = None  # digest of the core block the context already holds
         self._recall_suppressed = False  # relevant memories existed, but all were already served
 
     # ------------------------------------------------------------------ #
@@ -314,7 +315,7 @@ class LuminaryMemoryProvider(MemoryProvider):
         self._platform = kwargs.get("platform", "")
         self._agent_identity = kwargs.get("agent_identity", "")
         self._agent_workspace = kwargs.get("agent_workspace", "")
-        self._user_id = kwargs.get("user_id", "")
+        self._user_id = self._shared_user_id(kwargs.get("user_id", ""), self._platform)
         self._scope = {
             key: str(value)
             for key, value in {
@@ -347,6 +348,7 @@ class LuminaryMemoryProvider(MemoryProvider):
             self._injected_contents = set()
             self._served_ids = set()
             self._served_contents = set()
+            self._core_served = None
 
         try:
             db_path = self._resolve_db_path()
@@ -458,8 +460,29 @@ class LuminaryMemoryProvider(MemoryProvider):
                    if usage is not None and usage.total_tokens else None)
         return result.text, payload
 
+    @staticmethod
+    def _shared_user_id(user_id: str, platform: str) -> str:
+        """Shared memory must name the same user as the pi, omp and OpenCode bridge does:
+        ``LUMINARY_USER_ID``, else the OS user. Chat platforms keep their own ids."""
+        if scope_mode() != "user":
+            return user_id
+        from luminary_memory.config import _settings_env
+
+        explicit = _settings_env().get("LUMINARY_USER_ID", "").strip()
+        if explicit:
+            return explicit
+        if platform in ("", "cli"):
+            import getpass
+            return getpass.getuser()
+        return user_id
+
     def _resolve_db_path(self) -> str:
         cfg_path = self._config.get("db_path", "") or ""
+        if not cfg_path and scope_mode() == "user":
+            # One memory across harnesses needs the one store they all open.
+            from luminary_memory.config import _settings_env
+
+            cfg_path = _settings_env().get("LUMINARY_DB_PATH") or os.path.join("~", ".luminary", "memory.db")
         if cfg_path:
             path = os.path.abspath(os.path.expanduser(str(cfg_path)))
             if not os.path.isabs(os.path.expanduser(str(cfg_path))):
@@ -834,6 +857,7 @@ class LuminaryMemoryProvider(MemoryProvider):
             self._prefetch_cache = None
             self._served_ids = set()
             self._served_contents = set()
+            self._core_served = None
 
     # ------------------------------------------------------------------ #
     # Auto-retain
@@ -1830,6 +1854,8 @@ class LuminaryMemoryProvider(MemoryProvider):
             core = self._build_core_memory()
             if core:
                 lines.append(core)
+            with self._prefetch_lock:
+                self._core_served = _stable_content_hash(core) if core else ""
         if mode in ("tools", "hybrid"):
             lines.append("Use the `luminary_recall` / `luminary_ingest` tools to query or store memories on demand.")
         return "\n".join(lines)
@@ -1902,6 +1928,17 @@ class LuminaryMemoryProvider(MemoryProvider):
             if getattr(m, "id", None) is not None:
                 ids.add(m.id)
         return ids, hashes
+
+    def _serve_core_once(self, block: str) -> str:
+        """Core already sits in the system prompt, like MEMORY.md; Hermes replays whatever
+        prefetch injects, so repeating it every turn would multiply it in the history.
+        Send it again only when it differs from what the context already holds."""
+        digest = _stable_content_hash(block) if block else ""
+        with self._prefetch_lock:
+            if digest == self._core_served:
+                return ""
+            self._core_served = digest
+        return block
 
     def _build_core_memory(self) -> str:
         """DB-backed core memory block for the system prompt.
@@ -2174,7 +2211,7 @@ class LuminaryMemoryProvider(MemoryProvider):
             self._last_recall_count = 0
             self._last_recall_returned = False
             self._recall_suppressed = False
-        core_block = self._build_core_memory()
+        core_block = self._serve_core_once(self._build_core_memory())
 
         recall_block = ""
         if self._config.get("recall_sync", False):
@@ -2293,6 +2330,9 @@ class LuminaryMemoryProvider(MemoryProvider):
         points outside HERMES_HOME needs to be declared.
         """
         cfg_path = self._config.get("db_path", "") or ""
+        if not cfg_path and scope_mode() == "user":
+            # Shared scope keeps the store beside the other harnesses, outside HERMES_HOME.
+            cfg_path = self._resolve_db_path()
         if not cfg_path:
             return []
         home = self._hermes_home or os.environ.get(

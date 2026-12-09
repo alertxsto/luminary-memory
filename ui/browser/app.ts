@@ -220,7 +220,7 @@ function renderSettingsForm(data: Record<string, unknown>) {
     const review = element('div', undefined, 'review');
     const list = element('ul'); for (const [key, value] of Object.entries(changes)) list.append(element('li', `${SETTING_LABELS[key] ?? key}: ${shown(values[key])} → ${shown(value)}`));
     review.append(list);
-    if (changes.ingest_llm === true) review.append(element('p', 'Conversation text will be sent to the configured model provider.', 'notice privacy'));
+    if (changes.ingest_llm === true || (values.ingest_llm === true && changes.llm_base_url)) review.append(element('p', 'Conversation text will be sent to the configured model provider.', 'notice privacy'));
     if (!await dialog('Save these settings?', review, [{ label: 'Cancel', value: false }, { label: 'Save settings', value: true, primary: true }], false)) return;
     await controller.preview('preview_change', { kind: 'set_settings', changes, expected_revision: data.revision }, 'set_settings');
     if (!controller.state.preview) return;

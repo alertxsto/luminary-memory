@@ -524,9 +524,9 @@ async function runInspectorAction(controller2, nativeDialogs, action2, row, regi
         await dialogs2.show("Invalid setting", "Enter a JSON string, number, boolean, array or object.");
         return;
       }
-      if (key === "ingest_llm" && parsed === true && !await dialogs2.confirm(
+      if ((key === "ingest_llm" && parsed === true || key === "llm_base_url" && parsed && values?.ingest_llm === true) && !await dialogs2.confirm(
         "Privacy: LLM curation",
-        "Turning this on sends the text of your conversation turns to the configured LLM endpoint, which may be a third-party provider, and uses its quota. Continue?"
+        "This sends the text of your conversation turns to the configured LLM endpoint, which may be a third-party provider, and uses its quota. Continue?"
       )) return;
       await change("set_settings", { changes: { [key]: parsed }, expected_revision: settings.revision }, "preview_change", "set_settings");
       break;
@@ -838,7 +838,7 @@ function renderSettingsForm(data) {
     const list = element("ul");
     for (const [key, value] of Object.entries(changes)) list.append(element("li", `${SETTING_LABELS[key] ?? key}: ${shown(values[key])} \u2192 ${shown(value)}`));
     review.append(list);
-    if (changes.ingest_llm === true) review.append(element("p", "Conversation text will be sent to the configured model provider.", "notice privacy"));
+    if (changes.ingest_llm === true || values.ingest_llm === true && changes.llm_base_url) review.append(element("p", "Conversation text will be sent to the configured model provider.", "notice privacy"));
     if (!await dialog("Save these settings?", review, [{ label: "Cancel", value: false }, { label: "Save settings", value: true, primary: true }], false)) return;
     await controller.preview("preview_change", { kind: "set_settings", changes, expected_revision: data.revision }, "set_settings");
     if (!controller.state.preview) return;

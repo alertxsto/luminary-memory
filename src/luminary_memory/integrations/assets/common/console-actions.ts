@@ -221,8 +221,8 @@ export async function runInspectorAction(controller: InspectorController, native
       let parsed: unknown;
       try { parsed = JSON.parse(value); }
       catch { await dialogs.show('Invalid setting', 'Enter a JSON string, number, boolean, array or object.'); return; }
-      if (key === 'ingest_llm' && parsed === true && !(await dialogs.confirm('Privacy: LLM curation',
-        'Turning this on sends the text of your conversation turns to the configured LLM endpoint, which may be a third-party provider, and uses its quota. Continue?'))) return;
+      if ((key === 'ingest_llm' && parsed === true || key === 'llm_base_url' && parsed && values?.ingest_llm === true) && !(await dialogs.confirm('Privacy: LLM curation',
+        'This sends the text of your conversation turns to the configured LLM endpoint, which may be a third-party provider, and uses its quota. Continue?'))) return;
       await change('set_settings', { changes: { [key]: parsed }, expected_revision: settings.revision }, 'preview_change', 'set_settings');
       break;
     }

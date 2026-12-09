@@ -87,15 +87,16 @@ class NativeEnvSettingsAdapter:
                     "token_budget": defaults.token_budget, "max_memories": defaults.max_memories}
         values, overridden = {}, []
         for name, (env, kind, _extra) in _SPEC.items():
-            raw = file_values.get(env)
+            # The process environment wins over the file, so show what is really in effect.
+            raw = os.environ.get(env, file_values.get(env))
+            if env in os.environ and os.environ[env] != file_values.get(env):
+                overridden.append(name)
             if raw is None:
                 values[name] = fallback[name]
                 continue
             values[name] = (raw.strip().lower() in {"1", "true", "yes", "on"} if kind == "bool"
                             else int(raw) if kind == "int" and raw.strip().lstrip("-").isdigit()
                             else raw)
-            if env in os.environ and os.environ[env] != raw:
-                overridden.append(name)
         revision = hashlib.sha256(json.dumps(values, sort_keys=True).encode()).hexdigest()
         editable = sorted(_SPEC) if self.path is not None else []
         return {

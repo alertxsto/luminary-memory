@@ -112,7 +112,11 @@ function bridge(request: Record<string, unknown>, native: { workspace: string; s
     child.on("error", () => fail(failure("unavailable", "Luminary Python bridge could not be started."), "could not be started"))
     child.on("close", (code) => {
       if (settled) return
-      if (code !== 0) return fail(failure("bridge_exit", "Luminary bridge failed; no successful operation is claimed."), `exit ${code}`)
+      // Only an interpreter that printed nothing is a broken install; replaying after output could repeat a write.
+      if (code !== 0) {
+        const failed = failure("bridge_exit", "Luminary bridge failed; no successful operation is claimed.")
+        return chunks.length ? finish(failed) : fail(failed, `exit ${code}`)
+      }
       try {
         const reply = JSON.parse(Buffer.concat(chunks).toString("utf8"))
         if (!reply || typeof reply !== "object" || typeof reply.ok !== "boolean" || typeof reply.status !== "string") {

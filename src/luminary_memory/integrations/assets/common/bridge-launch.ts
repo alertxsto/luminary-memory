@@ -6,7 +6,7 @@
 import { spawn } from "node:child_process"
 import { existsSync, readFileSync } from "node:fs"
 import { homedir } from "node:os"
-import { join } from "node:path"
+import { basename, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 const PROBE_TIMEOUT_MS = 15_000
@@ -51,7 +51,9 @@ function runBootstrap(script: string, agent: string, onProgress?: (message: stri
   const { promise, resolve } = Promise.withResolvers<string>()
   onProgress?.("Luminary: preparing the Python bridge")
   // The agent argument routes the bridge record this run writes.
-  const child = spawn(process.execPath, [script, agent], {
+  // OpenCode and omp ship as compiled binaries: given a script path they run their own CLI, not the script.
+  const runtime = /^(node|bun)(-\d+)?(\.exe)?$/i.test(basename(process.execPath)) ? process.execPath : "node"
+  const child = spawn(runtime, [script, agent], {
     stdio: ["ignore", "ignore", "pipe"],
     windowsHide: true,
   })
