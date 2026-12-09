@@ -1,5 +1,31 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- omp: the plugin failed to install on omp 19.4.9 and newer ("Export named
+  'matchesKey' not found in module '@oh-my-pi/pi-tui'"). omp replaced that TUI
+  package and the inspector imported two helpers from it. Key matching and
+  width-aware truncation now live in the plugin (`common/terminal-text.ts`), so the
+  omp bundle imports no host package at runtime. 0.3.6 of `luminary-memory-omp`
+  cannot load on current omp.
+- pi had the same exposure (`@earendil-works/pi-tui`) and now uses the same helpers.
+  A test fails if any host bundle imports a host TUI package again.
+- A host that cannot use its own model (pi, omp, OpenCode) no longer lets
+  `ingest_llm` be switched on without an endpoint, which saved nothing and said
+  nothing. The settings form and the inspector now refuse it with a reason.
+
+### Changed
+
+- CI loads the built omp plugin in the latest real omp, and the publish workflow
+  does the same before anything is uploaded. It also refuses a tag whose commit has
+  no passing CI run.
+- The release body is written from the CHANGELOG section of the tagged version, and
+  the workflow fails if that section is missing, empty or still the bump placeholder.
+- `npm run test:plugins` now runs the pi UI and bootstrap tests, which existed but
+  were not wired into CI.
+
 ## [0.3.6] - 2026-12-10
 
 ### Added

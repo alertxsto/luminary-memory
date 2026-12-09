@@ -48,6 +48,11 @@ jobs:
       - name: Website docs match the markdown they are generated from
         run: npm run check:site
       - run: npm run build
+      - uses: oven-sh/setup-bun@v2
+      - name: Load the omp plugin in the latest real omp
+        run: |
+          npm install --prefix "$RUNNER_TEMP/omp-host" --silent --no-audit --no-fund @oh-my-pi/pi-coding-agent
+          OMP_BIN="$RUNNER_TEMP/omp-host/node_modules/.bin/omp" bash scripts/smoke-omp-load.sh
       - run: LUMINARY_TEST_PYTHON="$(python -c 'import sys; print(sys.executable)')" npm run test:plugins
       - run: npm run pack:plugins
       - name: Build the consumer wheel from these resources

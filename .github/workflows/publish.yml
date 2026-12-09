@@ -7,6 +7,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 jobs:
   native-packages:
@@ -14,6 +15,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Require a passing CI run on the tagged commit
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed="$(gh run list --workflow ci.yml --commit "$GITHUB_SHA" --json conclusion -q '[.[] | select(.conclusion=="success")] | length')"
+          test "$passed" -ge 1 || { echo "CI has not passed on $GITHUB_SHA. Wait for it, or re-run its failed jobs, then re-run this workflow."; exit 1; }
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
@@ -31,6 +39,11 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run build
       - run: npm run check:opencode
+      - uses: oven-sh/setup-bun@v2
+      - name: Load the omp plugin in the latest real omp
+        run: |
+          npm install --prefix "$RUNNER_TEMP/omp-host" --silent --no-audit --no-fund @oh-my-pi/pi-coding-agent
+          OMP_BIN="$RUNNER_TEMP/omp-host/node_modules/.bin/omp" bash scripts/smoke-omp-load.sh
       - run: npm run test:ui-contracts
       - run: LUMINARY_TEST_PYTHON="$(python -c 'import sys; print(sys.executable)')" npm run test:plugins
       - run: npm run pack:plugins
@@ -231,10 +244,14 @@ jobs:
         # Trusted Publisher only — no API token. Configured at
         # https://pypi.org/manage/account/publishing/. Never fall back to twine:
         # an API token upload alongside Trusted Publishing triggers a PyPI alert.
+      - name: Write the release notes from the CHANGELOG
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+        run: python scripts/release_notes.py "${GITHUB_REF_NAME#v}" > release_notes.md
       - name: Attach skill and native plugin assets to GitHub Release
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
+          body_path: release_notes.md
           files: |
             skill_asset/luminary-memory-skill.zip
             artifacts/plugins/*.tgz
