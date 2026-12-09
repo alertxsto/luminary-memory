@@ -14,7 +14,7 @@
     "build": "npm run build:plugins && npm run build:ui && npm run build:site",
     "build:site": "node scripts/build-site-docs.mjs",
     "check:site": "node scripts/build-site-docs.mjs --check",
-    "test:plugins": "node --test tests/plugins/packages.test.mjs tests/plugins/context.test.mjs tests/plugins/first-use-bootstrap.test.mjs",
+    "test:plugins": "node --test tests/plugins/packages.test.mjs tests/plugins/context.test.mjs tests/plugins/first-use-bootstrap.test.mjs tests/plugins/omp-terminal-text.test.mjs tests/plugins/pi-ui.test.mjs tests/plugins/pi-bootstrap.test.mjs",
     "test:plugin-artifacts": "node scripts/test-plugin-artifacts.mjs",
     "test:ui-contracts": "node --test tests/ui/controller.test.mjs tests/hermes/ui.test.mjs",
     "check:opencode": "node scripts/check-opencode-types.mjs",

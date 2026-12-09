@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { matchesKey, truncateToWidth } from '@earendil-works/pi-tui';
+import { matchesKey, truncateToWidth } from '../common/terminal-text.js';
 import { TABS } from '../common/console-contract.js';
 import { InspectorController } from '../common/console-controller.js';
 import { createInspectorTransport } from '../common/inspector-transport.js';
@@ -68,12 +68,9 @@ export function registerPiInspector(pi: ExtensionAPI) {
     while (live()) {
       const intent = await ctx.ui.custom<InspectorIntent>((tui, theme, keybindings, done) => {
         close = () => done({ type: 'close' });
-        // The host injects its own keybinding manager; `matchesKey` from the TUI
-        // package uses different names across releases, so the injected manager
-        // decides first and the raw sequences in the view act as a fallback.
-        const key = createHostKeyMatcher(keybindings, (data, name) => {
-          try { return matchesKey(data, name as Parameters<typeof matchesKey>[1]) } catch { return false }
-        });
+        // The host injects its own keybinding manager, whose action names differ across
+        // releases, so it decides first and the raw terminal sequences are the fallback.
+        const key = createHostKeyMatcher(keybindings, (data, name) => matchesKey(data, name as Parameters<typeof matchesKey>[1]));
         let component: ZentuiInspectorView | undefined;
         const repaint = () => {
           component?.invalidate();

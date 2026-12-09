@@ -1,11 +1,11 @@
 import { resolve } from 'node:path';
 import type { ExtensionAPI, ExtensionContext } from '@oh-my-pi/pi-coding-agent';
-import { matchesKey, truncateToWidth } from '@oh-my-pi/pi-tui';
 import { TABS } from '../common/console-contract.js';
 import { InspectorController } from '../common/console-controller.js';
 import { createInspectorTransport } from '../common/inspector-transport.js';
 import { inspectorActions, inspectorRows, inspectorRowContent, inspectorContextLine, confirmTerminalText, runInspectorAction, type NativeDialogs } from '../common/console-actions.js';
 import { TerminalInspectorView, type InspectorIntent } from '../common/terminal-view.js';
+import { matchesKey, truncateToWidth } from '../common/terminal-text.js';
 
 export function registerOmpInspector(pi: ExtensionAPI) {
   // Each omp parent/child/sibling receives its own factory closure.

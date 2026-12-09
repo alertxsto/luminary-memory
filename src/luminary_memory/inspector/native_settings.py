@@ -115,6 +115,13 @@ class NativeEnvSettingsAdapter:
             "source": "native luminary.env; the API key is never editable here",
         }
 
+    def check(self, current: dict, changes: dict) -> None:
+        """Refuse a combination that would look enabled and save nothing."""
+        after = {**current, **changes}
+        if after.get("ingest_llm") is True and not str(after.get("llm_base_url") or "").strip():
+            raise ValueError("LLM curation needs an endpoint on this host: set llm_base_url (and llm_model). "
+                             "Only Hermes can use the agent's own model when it is empty.")
+
     def apply(self, context, changes: dict, expected_revision, *, on_external_effect) -> dict:
         if self.path is None:
             raise PermissionError("settings file is disabled")
@@ -122,8 +129,10 @@ class NativeEnvSettingsAdapter:
             raise PermissionError("Unsupported setting")
         encoded = {_SPEC[name][0]: _validate(name, value) for name, value in changes.items()}
         with _LOCK:
-            if self.read(context)["revision"] != expected_revision:
+            current = self.read(context)
+            if current["revision"] != expected_revision:
                 raise Conflict("Settings changed; refresh before saving")
+            self.check(current["values"], changes)
             on_external_effect()
             try:
                 lines = self.path.read_text(encoding="utf-8-sig").splitlines()

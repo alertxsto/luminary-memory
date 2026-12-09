@@ -6,17 +6,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import test from "node:test";
 import { build } from "esbuild";
 
-// The Pi host supplies these at runtime; the unit under test only needs the
-// width helpers, so a faithful stub keeps the test host-free.
-const STUB = `export const visibleWidth = (text) => [...text.replace(/\\u001b\\[[0-9;]*m/g, "")].length;
-export const truncateToWidth = (text, width) => visibleWidth(text) <= width ? text : [...text.replace(/\\u001b\\[[0-9;]*m/g, "")].slice(0, Math.max(0, width)).join("");
-export const matchesKey = () => false;
-`;
-
 async function buildModule(entry, outName) {
   const directory = await mkdtemp(join(tmpdir(), "luminary-pi-ui-"));
-  const stub = join(directory, "pi-tui.mjs");
-  await writeFile(stub, STUB, "utf8");
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const outfile = join(directory, outName);
   await build({
@@ -26,7 +17,6 @@ async function buildModule(entry, outName) {
     platform: "node",
     format: "esm",
     target: "node22",
-    alias: { "@earendil-works/pi-tui": stub },
   });
   const module = await import(pathToFileURL(outfile).href);
   return { module, cleanup: () => rm(directory, { recursive: true, force: true }) };
@@ -34,8 +24,6 @@ async function buildModule(entry, outName) {
 
 async function loadView() {
   const directory = await mkdtemp(join(tmpdir(), "luminary-pi-ui-"));
-  const stub = join(directory, "pi-tui.mjs");
-  await writeFile(stub, STUB, "utf8");
   const root = fileURLToPath(new URL("../../", import.meta.url));
   const outfile = join(directory, "view.mjs");
   await build({
@@ -45,7 +33,6 @@ async function loadView() {
     platform: "node",
     format: "esm",
     target: "node22",
-    alias: { "@earendil-works/pi-tui": stub },
   });
   const module = await import(pathToFileURL(outfile).href);
   return { module, cleanup: () => rm(directory, { recursive: true, force: true }) };
@@ -65,7 +52,13 @@ function controller(state) {
 }
 
 const plain = (_role, text) => text;
-const cut = (text, width) => [...text].slice(0, Math.max(0, width)).join("");
+// The plugin's own truncation, the one the host views are given.
+const { truncateToWidth: cut } = await (async () => {
+  const directory = await mkdtemp(join(tmpdir(), "luminary-pi-text-"));
+  const outfile = join(directory, "text.mjs");
+  await build({ entryPoints: [fileURLToPath(new URL("../../src/luminary_memory/integrations/assets/common/terminal-text.ts", import.meta.url))], outfile, bundle: true, format: "esm", platform: "node", logLevel: "silent" });
+  return import(pathToFileURL(outfile).href);
+})();
 
 function makeView(View, state, height = 24) {
   const intents = [];
@@ -119,7 +112,9 @@ test("keeps every line inside the terminal width", async () => {
     });
     for (const width of [20, 40, 80]) {
       const lines = view.render(width);
-      assert.equal(lines.every((line) => [...line].length === width), true, `width ${width}`);
+      // The moon takes two terminal columns, like the host's own width helper counts it.
+      const columns = (line) => [...line].length + [...line].filter((char) => char === "🌙").length;
+      assert.deepEqual(lines.filter((line) => columns(line) !== width), [], `lines off width ${width}`);
       assert.equal(lines[1], "─".repeat(width), `divider ${width}`);
       assert.equal(lines.at(-1).includes("esc"), true, `help ${width}`);
     }

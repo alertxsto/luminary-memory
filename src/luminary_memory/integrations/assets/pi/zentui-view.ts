@@ -3,7 +3,7 @@
 // strip, hairline dividers and a compact key line. Zentui owns Pi's editor,
 // transcript and footer; this view renders only Luminary's overlay and never
 // takes those host surfaces over.
-import { visibleWidth } from "@earendil-works/pi-tui";
+import { visibleWidth } from "../common/terminal-text.js";
 import { TABS } from "../common/console-contract.js";
 import type { InspectorController } from "../common/console-controller.js";
 import {
