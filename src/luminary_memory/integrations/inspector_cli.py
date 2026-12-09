@@ -51,11 +51,13 @@ def native_context(environment: Mapping[str, str]) -> dict:
 
 def run_inspector(context, request, *, client=None, confirmation: str | None = None):
     """Embedded path: authority was already resolved by the trusted native host."""
+    from luminary_memory.inspector.native_settings import NativeEnvSettingsAdapter
     from luminary_memory.inspector.service import InspectorService
 
     if client is None:
         raise ValueError("an explicitly configured scoped client is required")
     service = InspectorService(client)
+    service.settings_adapter = NativeEnvSettingsAdapter()
     if confirmation:
         receipt = service.confirm(context, confirmation)
         return service.result(context, request, data={
@@ -89,6 +91,7 @@ def dispatch_inspector(raw: bytes, environment: Mapping[str, str] | None = None)
         from luminary_memory.config import Settings
         from luminary_memory.inspector.contracts import ConsoleRequest
         from luminary_memory.inspector.identity import resolve_context
+        from luminary_memory.inspector.native_settings import NativeEnvSettingsAdapter
         from luminary_memory.inspector.service import InspectorService
 
         request = ConsoleRequest.from_dict(data)
@@ -106,6 +109,7 @@ def dispatch_inspector(raw: bytes, environment: Mapping[str, str] | None = None)
             client, native, initialize=environment.get("LUMINARY_INSPECTOR_OPEN") == "1",
         )
         service = InspectorService(client)
+        service.settings_adapter = NativeEnvSettingsAdapter()
         confirmation = environment.get("LUMINARY_INSPECTOR_CONFIRM")
         if confirmation:
             receipt = service.confirm(context, confirmation)

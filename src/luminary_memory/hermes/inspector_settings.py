@@ -15,6 +15,7 @@ _EDITABLE = frozenset({
     "recall_indicator", "retain_indicator", "extract_on_session_end", "auto_maintain",
     "consolidate_semantic", "importance_auto", "max_memories", "core_tag", "core_top_n",
     "core_budget", "importance_recall_boost", "recall_min_score", "llm_timeout", "llm_model",
+    "scope_mode",
 })
 _LOCK = threading.RLock()
 
@@ -52,7 +53,8 @@ class HermesSettingsAdapter:
                 valid = type(value) in (int, float) and 0 <= value <= 1000
             else:
                 valid = isinstance(value, str) and len(value) <= 4096
-            if not valid or (key == "mode" and value not in {"context", "tools", "hybrid"}):
+            if not valid or (key == "mode" and value not in {"context", "tools", "hybrid"}) or (
+                    key == "scope_mode" and value not in {"", "isolated", "user"}):
                 raise ValueError("Invalid Hermes setting value")
         # Serialize same-process writers; save_config atomically replaces the
         # native flat-json file. Revision is checked again inside that lock.

@@ -1,125 +1,19 @@
 // Native pi extension. Upstream contract: packages/coding-agent/docs/extensions.md
 // and src/core/extensions/types.ts in badlogic/pi-mono (current main).
-import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { registerPiInspector } from "./inspector.js";
-import { bridgeEnvironment, nativeUserSource, type RememberSource } from "../common/bridge-source.js";
-import { ensureBridgePython, resolveBridgePython } from "../common/bridge-launch.js";
+import { nativeUserSource } from "../common/bridge-source.js";
+import { bridge as callBridge, failure, validate, type Action, type Arguments, type Reply } from "../common/native-bridge.js";
 
-type Action = "core" | "recall" | "remember" | "forget" | "activity" | "turn" | "promote" | "demote";
-type Arguments = { query?: string; text?: string; evidence_quote?: string; tags?: string[]; memory_id?: number; user?: string; assistant?: string };
-type Reply = {
-  ok: boolean; status: string; reason: string; message: string; context: string;
-  memories: unknown[]; stored: number; deleted: number;
-};
 type PendingTurn = { session: string; workspace: string; user: string; core?: Promise<Reply>; recall?: Promise<Reply>; reported?: boolean };
-const MAX_OUTPUT = 256 * 1024;
-const TIMEOUT_MS = 60_000;
 const HELP = "/luminary recall Q | remember TEXT | forget ID | core ID | uncore ID | activity";
 const CORE_MESSAGE_TYPE = "luminary_core";
 const RECALL_MESSAGE_TYPE = "luminary_recall";
 
-function failure(message: string): Reply {
-  return { ok: false, status: "error", reason: "adapter_error", message, context: "", memories: [], stored: 0, deleted: 0 };
-}
-
-/** No shell, bounded input/output, and no transcript writes in this extension. */
-async function bridge(ctx: ExtensionContext, action: Action, args: Arguments, signal?: AbortSignal, source?: RememberSource, healed = false): Promise<Reply> {
-  if (signal?.aborted) return failure("Luminary request cancelled");
-  const request = JSON.stringify({ ...args, action, agent: "pi", workspace: resolve(ctx.cwd), session_id: ctx.sessionManager.getSessionId() });
-  if (Buffer.byteLength(request, "utf8") > MAX_OUTPUT) return failure("Luminary request exceeds 256 KiB");
-  const { promise, resolve: resolveReply } = Promise.withResolvers<Reply>();
-  let settled = false;
-  let bytes = 0;
-  const stdout: Buffer[] = [];
-  const python = resolveBridgePython("pi", "__LUMINARY_PYTHON__");
-  const child = spawn(python, ["-m", "luminary_memory.integrations", "bridge"], {
-    cwd: ctx.cwd, env: bridgeEnvironment("pi", resolve(ctx.cwd), ctx.sessionManager.getSessionId(), source), shell: false, windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
-  });
-  const finish = (reply: Reply) => {
-    if (settled) return;
-    settled = true;
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", cancel);
-    resolveReply(reply);
-  };
-  const stop = (message: string) => { child.kill(); finish(failure(message)); };
-  const cancel = () => stop("Luminary request cancelled");
-  const timer = setTimeout(() => stop("Luminary bridge timed out after 60 seconds"), TIMEOUT_MS);
-  signal?.addEventListener("abort", cancel, { once: true });
-  if (signal?.aborted) cancel();
-  // An interpreter that cannot import the bridge exits non-zero with no stdout,
-  // and a missing one fails at spawn. Repair the managed bridge once, then retry
-  // this request rather than making the user restart pi after an install that
-  // skipped lifecycle scripts. Provisioning can take minutes, so the request
-  // timer must not fire while it runs.
-  let healing = false;
-  const heal = (code: number | null) => {
-    clearTimeout(timer);
-    void ensureBridgePython("pi", "__LUMINARY_PYTHON__", (message) => {
-      if (ctx.hasUI) ctx.ui.setStatus("luminary", message);
-    }).then((bridgeReady) => {
-      if (settled) return;
-      if (!bridgeReady.ready) {
-        finish(failure(`Luminary bridge is unavailable: ${bridgeReady.detail ?? `exit ${code} from ${python}`}`));
-        return;
-      }
-      void bridge(ctx, action, args, signal, source, true).then(finish);
-    }, (error: unknown) => finish(failure(`Luminary bridge is unavailable: ${String(error).slice(0, 300)}`)));
-  };
-  const fail = (message: string, code: number | null) => {
-    if (settled || healing) return;
-    if (!healed) { healing = true; heal(code); return; }
-    finish(failure(message));
-  };
-  child.on("error", (error) => fail(`Cannot start Luminary bridge: ${error.message}`, null));
-  child.stdin.on("error", (error) => fail(`Cannot write Luminary request: ${error.message}`, null));
-  child.stdout.on("data", (chunk: Buffer) => {
-    bytes += chunk.length;
-    if (bytes > MAX_OUTPUT) return stop("Luminary bridge output exceeds 256 KiB");
-    if (!settled) stdout.push(chunk);
-  });
-  child.stderr.on("data", (chunk: Buffer) => {
-    bytes += chunk.length;
-    if (bytes > MAX_OUTPUT) stop("Luminary bridge output exceeds 256 KiB");
-  });
-  child.on("close", (code) => {
-    if (settled) return;
-    const raw = Buffer.concat(stdout).toString("utf8");
-    if (!raw.trim()) {
-      fail(`Luminary bridge produced no response (exit ${code}) from ${python}. Run \`luminary-memory setup --agents pi\` or set LUMINARY_PYTHON, then restart pi.`, code);
-      return;
-    }
-    try {
-      const value = JSON.parse(raw);
-      if (!value || typeof value.ok !== "boolean" || typeof value.status !== "string") throw new Error("invalid response shape");
-      if (code !== 0 && value.ok) throw new Error(`bridge exited with code ${code}`);
-      finish({
-        ok: value.ok, status: value.status, reason: typeof value.reason === "string" ? value.reason : "",
-        message: typeof value.message === "string" ? value.message : "",
-        context: typeof value.context === "string" ? value.context : "",
-        memories: Array.isArray(value.memories) ? value.memories : [],
-        stored: Number.isSafeInteger(value.stored) ? value.stored : 0,
-        deleted: Number.isSafeInteger(value.deleted) ? value.deleted : 0,
-      });
-    } catch (error) {
-      finish(failure(`Invalid Luminary bridge response (exit ${code}): ${String(error).slice(0, 300)}`));
-    }
-  });
-  child.stdin.end(request + "\n");
-  return promise;
-}
-
-function validate(action: Action, args: Arguments): string | undefined {
-  if (action === "recall" && !args.query?.trim()) return "Recall requires a query.";
-  if (action === "remember" && !args.text?.trim()) return "Remember requires explicit memory text.";
-  if ((action === "forget" || action === "promote" || action === "demote") &&
-    (!Number.isSafeInteger(args.memory_id) || args.memory_id! <= 0)) {
-    return `${action} requires a positive integer memory ID.`;
-  }
-}
+const bridge = (ctx: ExtensionContext, action: Action, args: Arguments, signal?: AbortSignal, source?: Parameters<typeof callBridge>[5]) =>
+  callBridge("pi", ctx, action, args, signal, source);
 
 export default function luminary(pi: ExtensionAPI) {
   const inspect = registerPiInspector(pi);

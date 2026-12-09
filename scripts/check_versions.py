@@ -42,6 +42,13 @@ for path, pattern in (
     matches = re.findall(pattern, text(path), re.M)
     if matches != [version]:
         raise SystemExit(f"{path}: version default differs from Python {version}")
+# Docs never pin a release: a pin is stale the day after publishing. Use unpinned
+# `pip install -U luminary-memory` or `@latest`; the installer pins its own bridge.
+pin = re.compile(r"luminary-memory(?:-(?:pi|opencode|omp))?(?:==|@)\d+\.\d+\.\d+")
+for path in [*Path(".").glob("*.md"), *Path("docs").glob("*.md"), *Path("plugins").glob("*/README.md"),
+             *Path("hermes").glob("**/*.md"), Path("website/js/docs-guides.js")]:
+    if path.exists() and (found := pin.findall(text(path))):
+        raise SystemExit(f"{path}: docs must not pin a release ({found[0]}); use unpinned or @latest")
 tag = os.environ.get("RELEASE_TAG")
 if tag and tag != f"v{version}":
     raise SystemExit(f"Tag {tag!r} differs from source version v{version}")

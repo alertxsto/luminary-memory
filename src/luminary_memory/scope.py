@@ -15,8 +15,27 @@ SCOPE_FIELDS = ("user_id", "workspace_id", "agent_id", "session_id")
 _IDENTITY_FIELDS = ("user_id", "workspace_id", "agent_id")
 
 
+SHARED = "shared"
+_SHARED_FIELDS = ("workspace_id", "agent_id")
+
+
+def scope_mode() -> str:
+    """``user`` shares one memory across a user's workspaces and agents; else ``isolated``.
+
+    Set with ``LUMINARY_SCOPE_MODE`` (process environment or ``~/.luminary/luminary.env``).
+    """
+    from luminary_memory.config import _settings_env
+
+    return "user" if _settings_env().get("LUMINARY_SCOPE_MODE", "").strip().lower() == "user" else "isolated"
+
+
 def normalize_scope(scope: Mapping[str, Any] | None) -> dict[str, str]:
-    """Return non-empty identity fields with stable string values."""
+    """Return non-empty identity fields with stable string values.
+
+    Every read, write and match goes through here, so in ``user`` mode the workspace and
+    agent collapse to one shared value for all of them at once. The caller's own identity
+    checks keep using the raw scope; only storage and lookup keys change.
+    """
     if not scope:
         return {}
     out: dict[str, str] = {}
@@ -24,6 +43,10 @@ def normalize_scope(scope: Mapping[str, Any] | None) -> dict[str, str]:
         value = scope.get(field)
         if value is not None and str(value).strip():
             out[field] = str(value)
+    if "user_id" in out and scope_mode() == "user":
+        for field in _SHARED_FIELDS:
+            if field in out:
+                out[field] = SHARED
     return out
 
 

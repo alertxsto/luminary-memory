@@ -653,3 +653,27 @@ class OpenAICompatibleEnricher(LLMEnricher):
             )
         except Exception:  # noqa: BLE001 -- curation is best-effort
             return "{}"
+
+
+class HostLLMEnricher(OpenAICompatibleEnricher):
+    """Curation through the host agent's own model: no base URL, model id or key to set.
+
+    ``complete(messages, max_tokens, timeout)`` returns ``(text, usage_payload_or_None)``.
+    The host owns routing, auth, retries and fallback, so there is no transport retry here.
+    """
+
+    def __init__(self, complete, *, timeout: int | None = None, max_tokens: int | None = None):
+        # Non-empty sentinels keep the parent's "is a model configured?" guards satisfied.
+        super().__init__(base_url="host", model="host", timeout=timeout, max_tokens=max_tokens)
+        self._complete = complete
+
+    def _call_llm(self, messages: list[dict]) -> str:
+        with self._usage_lock:
+            self._usage_calls += 1
+            self._usage_attempts += 1
+        payload = None
+        try:
+            text, payload = self._complete(messages, self.max_tokens, self.timeout)
+            return text or ""
+        finally:
+            self._record_usage(payload)

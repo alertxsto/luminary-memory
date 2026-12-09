@@ -55,7 +55,12 @@ class PGVectorBackend(InspectorSQL, MemoryBackend):
         hnsw_m: int | None = None,
         hnsw_ef_construction: int | None = None,
     ):
-        import psycopg
+        try:
+            import psycopg
+        except ImportError as exc:
+            raise ImportError(
+                "backend='pgvector' needs the Postgres driver: pip install 'luminary-memory[postgres]'"
+            ) from exc
 
         self.dsn = dsn
         self.embedding_dim = int(embedding_dim)

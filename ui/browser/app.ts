@@ -124,6 +124,112 @@ function fields(values: Record<string, unknown>) {
   }
   return list;
 }
+
+const SETTING_LABELS: Record<string, string> = {
+  scope_mode: 'Memory scope', ingest_llm: 'Model curation', llm_base_url: 'Endpoint', llm_model: 'Model',
+  token_budget: 'Token budget', max_memories: 'Memory limit',
+};
+const FORM_KEYS = Object.keys(SETTING_LABELS);
+const shown = (value: unknown) => value === '' || value === undefined || value === null ? 'unset' : String(value);
+function control<K extends keyof HTMLElementTagNameMap>(tag: K, attrs: Record<string, string>) {
+  const node = element(tag); for (const [name, value] of Object.entries(attrs)) node.setAttribute(name, value); return node;
+}
+function group(title: string, hint: string, ...body: HTMLElement[]) {
+  const section = element('section', undefined, 'setting-group');
+  const head = element('div', undefined, 'setting-head'); head.append(element('h2', title), element('p', hint, 'hint'));
+  const controls = element('div', undefined, 'setting-controls'); controls.append(...body);
+  section.append(head, controls); return section;
+}
+function renderSettingsForm(data: Record<string, unknown>) {
+  const values = (data.values ?? {}) as Record<string, unknown>;
+  const editable = new Set(Array.isArray(data.editable) ? data.editable.filter((key): key is string => typeof key === 'string') : []);
+  const readiness = (data.readiness ?? {}) as Record<string, unknown>;
+  const secrets = (data.secret_presence ?? {}) as Record<string, boolean>;
+  const overridden = new Set(Array.isArray(readiness.overridden_by_environment) ? readiness.overridden_by_environment as string[] : []);
+  const pending: Record<string, unknown> = {};
+  const form = element('div', undefined, 'settings');
+  const status = element('span', 'No unsaved changes', 'save-status');
+  const saveButton = button('Review and save', () => save(), true); saveButton.disabled = true;
+  const discard = button('Discard', () => render()); discard.hidden = true;
+  const update = () => {
+    const count = Object.keys(pending).length;
+    status.textContent = count ? `${count} unsaved ${count === 1 ? 'change' : 'changes'}` : 'No unsaved changes';
+    saveButton.disabled = !count; discard.hidden = !count; bar.classList.toggle('dirty', count > 0);
+  };
+  const set = (key: string, value: unknown) => { if (value === values[key] || (value === '' && !values[key])) delete pending[key]; else pending[key] = value; update(); };
+  const note = (key: string): HTMLElement[] => overridden.has(key) ? [element('p', 'The process environment sets this and overrides the saved value.', 'notice warning')] : [];
+
+  if (editable.has('scope_mode')) {
+    const current = String(values.scope_mode ?? 'isolated');
+    const options = [
+      ['isolated', 'Isolated', 'Each workspace and agent keeps its own memory. Nothing leaks between projects.'],
+      ['user', 'Shared across my agents', 'One memory per user. Every agent and workspace you use sees the same facts. Other users stay separate.'],
+    ];
+    const choices = element('div', undefined, 'choice-cards'); choices.setAttribute('role', 'radiogroup'); choices.setAttribute('aria-label', 'Memory scope');
+    for (const [value, title, text] of options) {
+      const card = element('label', undefined, 'choice');
+      const radio = control('input', { type: 'radio', name: 'scope_mode', value }) as HTMLInputElement; radio.checked = value === current;
+      radio.addEventListener('change', () => set('scope_mode', value));
+      const body = element('span', undefined, 'choice-body'); body.append(element('strong', title), element('span', text));
+      card.append(radio, body); choices.append(card);
+    }
+    form.append(group('Where memory is shared', 'Decide whether each project is its own island or all your agents read one memory. Memories already written stay stored if you switch back.', choices, ...note('scope_mode')));
+  }
+
+  if (editable.has('ingest_llm')) {
+    const toggle = element('label', undefined, 'switch');
+    const box = control('input', { type: 'checkbox', role: 'switch' }) as HTMLInputElement; box.checked = values.ingest_llm === true;
+    const privacy = element('p', undefined, 'notice privacy');
+    privacy.append(element('strong', 'Privacy. '), document.createTextNode('With this on, the text of your conversation turns is sent to the model\'s provider, which may be a third party, and counts against its quota. Turning it off keeps curation fully local.'));
+    privacy.hidden = !box.checked;
+    box.addEventListener('change', () => { privacy.hidden = !box.checked; set('ingest_llm', box.checked); });
+    toggle.append(box, element('span', undefined, 'track'), element('span', 'Let a model decide what is worth remembering', 'switch-text'));
+    const parts: HTMLElement[] = [toggle, privacy];
+    for (const [key, label, hint, type] of [
+      ['llm_base_url', 'Endpoint', 'An OpenAI-compatible base URL. Leave empty to use your agent\'s own model where it supports that (Hermes does).', 'url'],
+      ['llm_model', 'Model', 'Only needed together with an endpoint.', 'text'],
+    ] as const) {
+      if (!editable.has(key)) continue;
+      const input = control('input', { type, spellcheck: 'false', autocomplete: 'off', placeholder: key === 'llm_base_url' ? 'https://…' : 'model id' }) as HTMLInputElement;
+      input.value = String(values[key] ?? ''); input.addEventListener('input', () => set(key, input.value.trim()));
+      const wrap = element('label', undefined, 'field'); wrap.append(element('span', label, 'field-label'), input, element('span', hint, 'field-hint'));
+      parts.push(wrap, ...note(key));
+    }
+    const key = element('p', undefined, 'key-line');
+    key.append(element('span', secrets.llm_api_key ? 'API key set' : 'No API key', secrets.llm_api_key ? 'pill ok' : 'pill'), document.createTextNode(' The key is never shown or edited here. Set LUMINARY_LLM_API_KEY in your environment.'));
+    parts.push(key);
+    form.append(group('Memory curation', 'A model can turn raw turns into clean, durable facts. It is off by default.', ...parts));
+  }
+
+  const limits = (['token_budget', 'max_memories'] as const).filter(key => editable.has(key));
+  if (limits.length) {
+    const rows: HTMLElement[] = [];
+    for (const key of limits) {
+      const input = control('input', { type: 'number', min: '1', inputmode: 'numeric' }) as HTMLInputElement; input.value = String(values[key] ?? '');
+      input.addEventListener('input', () => set(key, input.value === '' ? values[key] : Number(input.value)));
+      const wrap = element('label', undefined, 'field narrow');
+      wrap.append(element('span', SETTING_LABELS[key], 'field-label'), input, element('span', key === 'token_budget' ? 'The most tokens recalled memory may add to one prompt.' : 'Oldest, least important memories are pruned past this count.', 'field-hint'));
+      rows.push(wrap);
+    }
+    form.append(group('Recall limits', 'Keep the prompt small and the store bounded.', ...rows));
+  }
+
+  const bar = element('div', undefined, 'save-bar'); bar.append(status, discard, saveButton);
+  async function save() {
+    const changes = { ...pending };
+    const review = element('div', undefined, 'review');
+    const list = element('ul'); for (const [key, value] of Object.entries(changes)) list.append(element('li', `${SETTING_LABELS[key] ?? key}: ${shown(values[key])} → ${shown(value)}`));
+    review.append(list);
+    if (changes.ingest_llm === true) review.append(element('p', 'Conversation text will be sent to the configured model provider.', 'notice privacy'));
+    if (!await dialog('Save these settings?', review, [{ label: 'Cancel', value: false }, { label: 'Save settings', value: true, primary: true }], false)) return;
+    await controller.preview('preview_change', { kind: 'set_settings', changes, expected_revision: data.revision }, 'set_settings');
+    if (!controller.state.preview) return;
+    const result = await controller.commit(async () => true);
+    if (result?.status === 'ok') await controller.load();
+  }
+  form.append(bar);
+  return { form };
+}
 function render() {
   const state = controller.state;
   const compact = document.body.classList.contains('compact');
@@ -132,7 +238,8 @@ function render() {
     const active = node.dataset.tab === state.tab;
     node.setAttribute('aria-selected', String(active)); node.tabIndex = active ? 0 : -1;
   }
-  toolbar.replaceChildren(...inspectorActions(controller, selected).filter(name => name !== 'View projection').map(name => button(name, () => action(name, selected))));
+  const covered = state.tab === 'settings' && Array.isArray(state.data.editable) && state.data.editable.length > 0 && state.data.editable.every((key: unknown) => typeof key === 'string' && FORM_KEYS.includes(key));
+  toolbar.replaceChildren(...inspectorActions(controller, selected).filter(name => name !== 'View projection' && !(covered && name === 'Change setting')).map(name => button(name, () => action(name, selected))));
   view.replaceChildren();
   if (state.error) view.append(element('p', state.error, 'notice warning'));
   const data = state.data;
@@ -158,8 +265,11 @@ function render() {
     }
   }
   if (state.tab === 'settings') {
+    const settings = renderSettingsForm(data);
+    if (settings.form.querySelector('.setting-group')) view.append(settings.form);
     for (const key of ['values', 'secret_presence', 'readiness']) if (data[key] && typeof data[key] === 'object') {
-      const panel = element('section', undefined, 'record'); panel.append(element('h2', key.replaceAll('_', ' ')), fields(data[key] as Record<string, unknown>)); view.append(panel);
+      const panel = element('details', undefined, 'record status'); panel.open = key !== 'values' || !settings.form.querySelector('.setting-group');
+      panel.append(element('summary', key === 'values' ? 'Current configuration' : key === 'secret_presence' ? 'Secrets' : 'Readiness and diagnostics'), fields(data[key] as Record<string, unknown>)); view.append(panel);
     }
   }
   if (state.tab === 'relations' && data.label) view.append(element('p', String(data.label), 'notice'));

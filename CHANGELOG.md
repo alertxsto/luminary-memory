@@ -1,8 +1,41 @@
 # Changelog
 
+## [0.3.6] - 2026-12-10
+
+### Added
+
+- _(fill in)_
+
+
 ## [Unreleased]
 
+Version 0.3.6 in source; not yet published.
+
+### Added
+
+- Memory scope can be shared per user instead of isolated per workspace and
+  agent: `LUMINARY_SCOPE_MODE=user` (or `scope_mode` in the Hermes config and in
+  every native inspector). Different users stay separate. Default is unchanged.
+- pi, omp and OpenCode inspectors now expose editable settings (scope mode,
+  LLM curation, token budget) backed by the shared `~/.luminary/luminary.env`.
+  Secrets are never editable there, and turning on LLM curation shows a privacy
+  warning that turn text goes to the configured provider.
+- Hermes: LLM curation uses the active Hermes model when `llm_base_url` is
+  empty, so no endpoint or model id is needed. **Behaviour change:** installs
+  that already had `ingest_llm: true` with an empty base URL now curate through
+  the Hermes model instead of doing nothing.
+- Hermes: a recalled memory enters a session's context once; it becomes
+  eligible again after compression or a session switch.
+
 ### Changed
+
+- The `pgvector` Python package was never imported and is dropped. `psycopg` is
+  now an optional extra: `pip install 'luminary-memory[postgres]'` for
+  `backend=pgvector`. SQLite installs get smaller and faster to install.
+- pi and omp share one bridge implementation. omp now also repairs its managed
+  bridge on a stdin write failure, as pi already did.
+- Documentation no longer pins release numbers; `scripts/check_versions.py`
+  fails the build if one reappears.
 
 - Recall documentation now reports the measured default-model behaviour
   instead of a floor claim that the fixtures do not support. On the micro

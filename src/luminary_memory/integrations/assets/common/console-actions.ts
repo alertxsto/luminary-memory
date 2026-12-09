@@ -216,11 +216,13 @@ export async function runInspectorAction(controller: InspectorController, native
       if (!keys.length) { await dialogs.show('Settings', 'This host exposes no editable settings. Saving configuration is unchanged.'); return; }
       const key = await dialogs.select('Editable setting', keys); if (!key) return;
       const values = settings.values as Record<string, unknown> | undefined;
-      const value = await input(`New ${key} value (JSON)`, values?.[key] === undefined ? undefined : JSON.stringify(values[key]));
+      const value = await input(`New ${key} value (JSON${key === 'scope_mode' ? ': "isolated" or "user"' : key === 'ingest_llm' ? ': true or false' : ''})`, values?.[key] === undefined ? undefined : JSON.stringify(values[key]));
       if (value === undefined) return;
       let parsed: unknown;
       try { parsed = JSON.parse(value); }
       catch { await dialogs.show('Invalid setting', 'Enter a JSON string, number, boolean, array or object.'); return; }
+      if (key === 'ingest_llm' && parsed === true && !(await dialogs.confirm('Privacy: LLM curation',
+        'Turning this on sends the text of your conversation turns to the configured LLM endpoint, which may be a third-party provider, and uses its quota. Continue?'))) return;
       await change('set_settings', { changes: { [key]: parsed }, expected_revision: settings.revision }, 'preview_change', 'set_settings');
       break;
     }

@@ -30,6 +30,8 @@ _DEFAULTS: dict = {
     "retain_user_prefix": "User",
     "retain_assistant_prefix": "Assistant",
     "ingest_llm": False,
+    # "" follows LUMINARY_SCOPE_MODE / ~/.luminary/luminary.env; "isolated" or "user" overrides it.
+    "scope_mode": "",
     "llm_base_url": "",
     "llm_model": "",
     "llm_timeout": 60,

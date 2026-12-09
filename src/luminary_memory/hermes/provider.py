@@ -100,7 +100,10 @@ class _JsonLineFormatter(logging.Formatter):
 class LuminaryMemoryProvider(MemoryProvider):
     """Hermes memory provider backed by the luminary-memory store."""
 
-    def __init__(self) -> None:
+    def __init__(self, host_llm=None) -> None:
+        # Hermes' ``ctx.llm``: completions on the user's active model, so curation needs no
+        # base URL, model id or key. ``None`` outside a plugin context (pip entry point).
+        self._host_llm = host_llm
         self._hermes_home: str | None = None
         self._log = logging.getLogger("luminary_memory.hermes")
         self._config: dict = dict(_DEFAULTS)
@@ -140,6 +143,12 @@ class LuminaryMemoryProvider(MemoryProvider):
         self._last_recall_returned: bool = False
         self._injected_ids: set[int] = set()  # memory ids already in context (system prompt + prefetch, anti-dup)
         self._injected_contents: set[str] = set()  # content hashes already in context (content-level anti-dup)
+        # Recall already delivered into this session's context. Hermes replays an injected block
+        # on later turns, so showing the same memory again would only duplicate it. Cleared when
+        # the context is rebuilt (new session, session switch, compression).
+        self._served_ids: set[int] = set()
+        self._served_contents: set[str] = set()
+        self._recall_suppressed = False  # relevant memories existed, but all were already served
 
     # ------------------------------------------------------------------ #
     # Identity & availability
@@ -281,6 +290,8 @@ class LuminaryMemoryProvider(MemoryProvider):
         self._hermes_home = str(hermes_home)
         self._log = _setup_logger(self._hermes_home)
         self._config = load_config(self._hermes_home)
+        if self._config.get("scope_mode") in ("isolated", "user"):
+            os.environ["LUMINARY_SCOPE_MODE"] = self._config["scope_mode"]
         # The host binds profile credentials on this call. Never read another
         # profile's process environment or persist the resolved credential.
         try:
@@ -334,6 +345,8 @@ class LuminaryMemoryProvider(MemoryProvider):
             self._prefetch_generation += 1
             self._injected_ids = set()
             self._injected_contents = set()
+            self._served_ids = set()
+            self._served_contents = set()
 
         try:
             db_path = self._resolve_db_path()
@@ -419,14 +432,31 @@ class LuminaryMemoryProvider(MemoryProvider):
     def _build_enricher(self):
         if not self._config.get("ingest_llm"):
             return None
-        from luminary_memory.ingest.llm import OpenAICompatibleEnricher
+        from luminary_memory.ingest.llm import HostLLMEnricher, OpenAICompatibleEnricher
 
+        timeout = int(self._config.get("llm_timeout", 60))
+        base_url = self._config.get("llm_base_url") or ""
+        # An explicit endpoint always wins; otherwise curation runs on the host's model.
+        if not base_url and self._host_llm is not None:
+            return HostLLMEnricher(self._host_complete, timeout=timeout)
         return OpenAICompatibleEnricher(
-            base_url=self._config.get("llm_base_url") or "",
+            base_url=base_url,
             api_key=self._config.get("llm_api_key") or "",
             model=self._config.get("llm_model") or "",
-            timeout=int(self._config.get("llm_timeout", 60)),
+            timeout=timeout,
         )
+
+    def _host_complete(self, messages, max_tokens, timeout):
+        result = self._host_llm.complete(
+            messages, temperature=0, max_tokens=max_tokens, timeout=timeout,
+            purpose="luminary memory curation",
+        )
+        usage = getattr(result, "usage", None)
+        # The host reports 0 when it does not know; keep that as "unknown", not a real total.
+        payload = ({"usage": {"prompt_tokens": usage.input_tokens, "completion_tokens": usage.output_tokens,
+                              "total_tokens": usage.total_tokens}}
+                   if usage is not None and usage.total_tokens else None)
+        return result.text, payload
 
     def _resolve_db_path(self) -> str:
         cfg_path = self._config.get("db_path", "") or ""
@@ -677,6 +707,11 @@ class LuminaryMemoryProvider(MemoryProvider):
         already enter through curated turn sync, explicit memory operations,
         claims, or core-memory operations.
         """
+        # Compression may drop the turns that carried earlier recall, so those memories become
+        # eligible again.
+        with self._prefetch_lock:
+            self._served_ids = set()
+            self._served_contents = set()
         if not self._client or self._shutting_down.is_set():
             return ""
         started = time.perf_counter()
@@ -797,6 +832,8 @@ class LuminaryMemoryProvider(MemoryProvider):
         with self._prefetch_lock:
             self._prefetch_generation += 1
             self._prefetch_cache = None
+            self._served_ids = set()
+            self._served_contents = set()
 
     # ------------------------------------------------------------------ #
     # Auto-retain
@@ -1941,6 +1978,8 @@ class LuminaryMemoryProvider(MemoryProvider):
         with self._prefetch_lock:
             injected = set(self._injected_ids)
             injected_contents = set(self._injected_contents)
+            served = set(self._served_ids)
+            served_contents = set(self._served_contents)
         floor = float(self._config.get("recall_min_score", 0.0) or 0.0)
         memories, scores = _apply_min_score(memories, scores, floor, keep_at_least=0)
         lines = [
@@ -1950,21 +1989,35 @@ class LuminaryMemoryProvider(MemoryProvider):
         ]
         n = 0
         skipped_dup = 0
+        already_served = 0
+        newly_ids: set[int] = set()
+        newly_contents: set[str] = set()
         for m, s in zip(memories, scores):
             if is_noise_memory(str(getattr(m, "content", "") or "")):
                 continue
             mid = getattr(m, "id", None)
+            content = str(getattr(m, "content", "") or "")
+            digest = _stable_content_hash(content)
+            if (mid is not None and mid in served) or digest in served_contents:
+                already_served += 1  # delivered earlier this session; not a duplicate to report
+                continue
             if mid is not None and mid in injected:
                 skipped_dup += 1
                 continue
-            content = str(getattr(m, "content", "") or "")
-            if _stable_content_hash(content) in injected_contents:
+            if digest in injected_contents:
                 skipped_dup += 1
                 continue
             lines.append(f"- {m.content}")
             n += 1
+            if mid is not None:
+                newly_ids.add(mid)
+            newly_contents.add(digest)
+        self._recall_suppressed = n == 0 and already_served > 0
         if n == 0:
             return ""
+        with self._prefetch_lock:
+            self._served_ids |= newly_ids
+            self._served_contents |= newly_contents
         if skipped_dup:
             lines.append(f"({skipped_dup} skipped as duplicates)")
         lines.append("</luminary-memory-untrusted>")
@@ -2120,6 +2173,7 @@ class LuminaryMemoryProvider(MemoryProvider):
             self._injected_contents = set()
             self._last_recall_count = 0
             self._last_recall_returned = False
+            self._recall_suppressed = False
         core_block = self._build_core_memory()
 
         recall_block = ""
@@ -2206,7 +2260,8 @@ class LuminaryMemoryProvider(MemoryProvider):
                     )
 
         session_context_block = ""
-        if not recall_block:
+        # Everything relevant is already in context, so the continuity fallback has nothing to add.
+        if not recall_block and not self._recall_suppressed:
             session_context_block = self._recent_session_context(effective_session_id)
             if session_context_block:
                 self._last_recall_returned = True

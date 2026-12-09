@@ -74,7 +74,8 @@ def preview(service, context, request):
     return service.previews.prepare(context, request, "set_settings", {
         "changes": changes, "expected_revision": current["revision"],
     }, before={key: current["values"].get(key) for key in changes}, after=changes,
-       effects={"profile_local": True, "explicit_settings_change": True})
+       effects={"profile_local": True, "explicit_settings_change": True,
+                **({"sends_turn_text_to_llm_provider": True} if changes.get("ingest_llm") is True else {})})
 
 
 def apply(service, context, proposal, *, on_external_effect):

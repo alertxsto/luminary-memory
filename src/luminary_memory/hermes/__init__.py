@@ -23,4 +23,8 @@ def register(ctx) -> None:
 
     from .provider import LuminaryMemoryProvider
 
-    ctx.register_memory_provider(LuminaryMemoryProvider())
+    try:
+        host_llm = ctx.llm  # absent on Hermes builds without the plugin LLM facade
+    except Exception:  # noqa: BLE001
+        host_llm = None
+    ctx.register_memory_provider(LuminaryMemoryProvider(host_llm=host_llm))
