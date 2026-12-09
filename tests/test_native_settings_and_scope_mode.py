@@ -32,7 +32,7 @@ def test_every_native_host_sees_editable_settings(adapter):
 def test_apply_writes_the_shared_env_file_and_keeps_other_lines(adapter):
     adapter, path = adapter
     path.write_text("# my settings\nLUMINARY_LLM_API_KEY=secret\nLUMINARY_TOKEN_BUDGET=1000\n")
-    state = _apply(adapter, {"scope_mode": "user", "ingest_llm": True, "token_budget": 2000})
+    state = _apply(adapter, {"scope_mode": "user", "ingest_llm": True, "llm_base_url": "https://llm.example/v1", "token_budget": 2000})
     text = path.read_text()
     assert "# my settings" in text and "LUMINARY_LLM_API_KEY=secret" in text
     assert "LUMINARY_SCOPE_MODE=user" in text and "LUMINARY_INGEST_LLM=true" in text
@@ -139,3 +139,13 @@ def test_settings_show_the_process_environment_value_that_is_in_effect(adapter, 
     state = adapter[0].read()
     assert state["values"]["scope_mode"] == "user"
     assert "scope_mode" in state["readiness"]["overridden_by_environment"]
+
+
+def test_curation_needs_an_endpoint_on_a_host_that_cannot_use_its_own_model(adapter, monkeypatch):
+    monkeypatch.delenv("LUMINARY_LLM_BASE_URL", raising=False)
+    adapter, path = adapter
+    with pytest.raises(ValueError, match="needs an endpoint"):
+        _apply(adapter, {"ingest_llm": True})
+    assert not path.exists()  # nothing was written
+    _apply(adapter, {"ingest_llm": True, "llm_base_url": "https://llm.example/v1"})  # together is fine
+    assert adapter.read()["values"]["ingest_llm"] is True

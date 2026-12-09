@@ -73,7 +73,10 @@ def preview(service, context, request):
         raise ValueError("unsupported setting")
     if args.get("expected_revision") != current["revision"]:
         raise Conflict("settings changed")
-    if getattr(service, "settings_adapter", None) is None:
+    adapter = getattr(service, "settings_adapter", None)
+    if hasattr(adapter, "check"):
+        adapter.check(current["values"], changes)
+    if adapter is None:
         for name, value in changes.items():
             if name in {"page_size", "activity_limit"} and (type(value) is not int or not 1 <= value <= 100):
                 raise ValueError("page size must be 1–100")

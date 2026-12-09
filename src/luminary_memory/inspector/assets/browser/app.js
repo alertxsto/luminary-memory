@@ -801,7 +801,7 @@ function renderSettingsForm(data) {
     toggle.append(box, element("span", void 0, "track"), element("span", "Let a model decide what is worth remembering", "switch-text"));
     const parts = [toggle, privacy];
     for (const [key2, label, hint, type] of [
-      ["llm_base_url", "Endpoint", "An OpenAI-compatible base URL. Leave empty to use your agent's own model where it supports that (Hermes does).", "url"],
+      ["llm_base_url", "Endpoint", "An OpenAI-compatible base URL. Hermes can leave it empty and use its own model; other hosts need one.", "url"],
       ["llm_model", "Model", "Only needed together with an endpoint.", "text"]
     ]) {
       if (!editable.has(key2)) continue;
