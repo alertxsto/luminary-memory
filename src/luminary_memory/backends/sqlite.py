@@ -811,20 +811,31 @@ class SQLiteBackend(InspectorSQL, MemoryBackend):
         if not rows:
             return []
 
-        valid = []
-        valid_ids = []
-        for r in rows:
-            try:
-                emb = np.frombuffer(r["embedding"], dtype=np.float32)
-                if emb.size == q.size and np.isfinite(emb).all():
-                    valid.append(emb)
-                    valid_ids.append(int(r["id"]))
-            except (TypeError, ValueError):
-                continue
-        if not valid:
+        blobs = [r["embedding"] for r in rows]
+        width = q.size * 4
+        if all(isinstance(blob, bytes) and len(blob) == width for blob in blobs):
+            # Common case: every vector has the query's dimension. Decode them in one go.
+            mat = np.frombuffer(b"".join(blobs), dtype=np.float32).reshape(len(blobs), q.size)
+            keep = np.isfinite(mat).all(axis=1)
+            ids = np.fromiter((r["id"] for r in rows), dtype=np.int64, count=len(rows))[keep]
+            mat = mat[keep]
+        else:
+            valid = []
+            valid_ids = []
+            for r in rows:
+                try:
+                    emb = np.frombuffer(r["embedding"], dtype=np.float32)
+                    if emb.size == q.size and np.isfinite(emb).all():
+                        valid.append(emb)
+                        valid_ids.append(int(r["id"]))
+                except (TypeError, ValueError):
+                    continue
+            if not valid:
+                return []
+            ids = np.asarray(valid_ids, dtype=np.int64)
+            mat = np.vstack(valid)
+        if not len(ids):
             return []
-        ids = np.asarray(valid_ids, dtype=np.int64)
-        mat = np.vstack(valid)
         norms = np.linalg.norm(mat, axis=1)
         sims = (mat @ q) / (norms * qn + 1e-12)
 

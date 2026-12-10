@@ -602,3 +602,30 @@ def test_rare_identifier_is_not_crowded_out_by_a_common_hyphenated_word(tmp_path
     b.add_many([Memory(content=f"note {i}: the long-term plan", embedding=[1.0, 0.0]) for i in range(300)])
     rows = b.keyword_search("long-term ABC-123", limit=3)
     assert "ABC-123" in rows[0][0].content
+
+
+def test_vector_search_skips_rows_it_cannot_score(tmp_path):
+    # Rows with another dimension or a non-finite value are skipped, not fatal, and the
+    # good rows still rank correctly. The batch decode must keep this.
+    b = _mk(tmp_path)
+    b.add(Memory(content="good", embedding=[1.0, 0.0]))
+    b.add(Memory(content="close", embedding=[0.8, 0.2]))
+    b.add(Memory(content="wrong size", embedding=[1.0, 0.0, 0.0]))
+    b.add(Memory(content="not finite", embedding=[float("nan"), 0.0]))
+    b.add(Memory(content="no vector"))
+
+    found = [m.content for m, _ in b.vector_search([1.0, 0.0], limit=None)]
+
+    assert found == ["good", "close"]
+
+
+def test_vector_search_batch_path_skips_non_finite_rows(tmp_path):
+    # Every vector has the query's size, so the batch decode runs; NaN rows must still drop.
+    b = _mk(tmp_path)
+    b.add(Memory(content="good", embedding=[1.0, 0.0]))
+    b.add(Memory(content="not finite", embedding=[float("nan"), 0.0]))
+    b.add(Memory(content="close", embedding=[0.8, 0.2]))
+
+    found = [(m.content, round(s, 3)) for m, s in b.vector_search([1.0, 0.0], limit=None)]
+
+    assert found == [("good", 1.0), ("close", 0.97)]

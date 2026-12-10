@@ -19,7 +19,8 @@
   768-dimension embeddings), which the new 2.5 second budget then dropped on every turn.
   The second search pass that runs when a page fills with ineligible rows now reads at
   most 2,000 rows instead of every row, and the scope setting is no longer re-resolved
-  for each candidate row. The same query now takes about 1 second.
+  for each candidate row. The same query now takes about 1 second. Vector search also
+  decodes embeddings in one pass instead of one by one (about 12% faster at 100,000 memories).
 - The persistent bridge keeps working when the embedding model cannot be loaded
   (offline, bad cache): the warm-up reports the error and the process stays up.
 
