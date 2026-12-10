@@ -17,6 +17,7 @@ def consolidate(
     semantic: bool = True,
     semantic_threshold: float = 0.85,
     pin_threshold: float = 0.9,
+    core_tag: str = "core",
     scope: dict | None = None,
     include_global: bool = False,
 ) -> int:
@@ -25,6 +26,7 @@ def consolidate(
     Similarity options remain accepted for caller compatibility, but never
     authorize deletion. Pinned memories are never deleted.
     """
+    from luminary_memory.lifecycle.importance import is_pinned
     from luminary_memory.recall.graph import index_memory_entities
     from luminary_memory.scope import memory_matches_scope
 
@@ -42,7 +44,7 @@ def consolidate(
     visited: set[int] = set()
 
     def _pinned(m) -> bool:
-        return float(getattr(m, "importance", 0.0) or 0.0) >= pin_threshold
+        return is_pinned(m, pin_threshold, core_tag)
     claims_by_id = {}
 
     def _claims(memory):

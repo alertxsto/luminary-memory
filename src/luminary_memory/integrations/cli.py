@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import importlib.resources
 import json
@@ -15,7 +14,7 @@ from typing import Annotated
 
 import typer
 
-from luminary_memory.integrations import AGENTS, MAX_REQUEST_BYTES, dispatch
+from luminary_memory.integrations import AGENTS, MAX_REQUEST_BYTES, guarded_dispatch, serve
 
 app = typer.Typer(
     help="Supported native harness adapters and a harness-neutral JSON memory bridge.",
@@ -219,23 +218,26 @@ def setup(
 
 
 @app.command("bridge")
-def bridge() -> None:
+def bridge(
+    keep_alive: Annotated[bool, typer.Option("--serve", help="Answer newline-delimited frames until stdin closes")] = False,
+) -> None:
     """Read one bounded JSON request on stdin; emit one JSON response on stdout."""
+    if keep_alive:
+        # The adapter sets UTF-8 for the child, but a bare launch under a legacy locale must not crash the loop.
+        sys.stdin.reconfigure(encoding="utf-8", errors="replace")
+        sys.stdout.reconfigure(encoding="utf-8")
+        serve(sys.stdin, sys.stdout)
+        return
     try:
         raw = sys.stdin.buffer.read(MAX_REQUEST_BYTES + 1)
         if len(raw) > MAX_REQUEST_BYTES:
             raise ValueError("request exceeds 131072 bytes")
         request = json.loads(raw.decode("utf-8"))
-        # Embedding runtimes must not corrupt the machine-readable response.
-        with contextlib.redirect_stdout(sys.stderr):
-            response = dispatch(request)
     except (ValueError, TypeError, UnicodeDecodeError) as exc:
         response = {"ok": False, "status": "error", "reason": "invalid_request", "message": str(exc),
                     "context": "", "memories": [], "stored": 0, "deleted": 0}
-    except Exception as exc:  # noqa: BLE001 — process boundary; never expose credentials
-        response = {"ok": False, "status": "error", "reason": type(exc).__name__,
-                    "message": "Memory operation failed; inspect local configuration and store access.",
-                    "context": "", "memories": [], "stored": 0, "deleted": 0}
+    else:
+        response = guarded_dispatch(request)
     sys.stdout.buffer.write((json.dumps(response, ensure_ascii=False) + "\n").encode("utf-8"))
     sys.stdout.buffer.flush()
     if not response["ok"]:

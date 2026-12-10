@@ -1513,9 +1513,10 @@ class MemoryClient:
         block. Pinned rules (>= pin threshold) are never downgraded. Batched —
         one read (get_many) + one write (update_importances).
         """
-        from luminary_memory.lifecycle.importance import estimate_importance
+        from luminary_memory.lifecycle.importance import estimate_importance, is_pinned
 
         pin_threshold = float(getattr(self.settings, "rule_importance", 0.9) or 0.9)
+        core_tag = str(getattr(self.settings, "core_tag", "core") or "core")
         get_many = getattr(self.backend, "get_many", None)
         if get_many is None:
             return 0
@@ -1528,7 +1529,7 @@ class MemoryClient:
         )
         changed: list[tuple[float, int]] = []
         for mid, m in by_id.items():
-            if float(getattr(m, "importance", 0.0) or 0.0) >= pin_threshold:
+            if is_pinned(m, pin_threshold, core_tag):
                 continue
             new_imp = estimate_importance(m, max_access=max_access)
             if abs(float(m.importance or 0) - new_imp) > 1e-6:

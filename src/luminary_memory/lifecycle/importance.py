@@ -19,6 +19,17 @@ def _parse_dt(value: str | None) -> datetime:
     return ts
 
 
+def is_pinned(memory, pin_threshold: float, core_tag: str = "core") -> bool:
+    """A core memory is pinned by its tag, not only by its importance score.
+
+    Importance alone breaks when ``rule_importance`` is raised after a rule was
+    saved at the old floor: the rule would be re-scored and pruned.
+    """
+    if core_tag and core_tag in (getattr(memory, "tags", None) or []):
+        return True
+    return float(getattr(memory, "importance", 0.0) or 0.0) >= pin_threshold
+
+
 def estimate_importance(
     memory,
     max_access: int = 1,

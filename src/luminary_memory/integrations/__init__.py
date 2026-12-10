@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import contextlib
 import getpass
 import json
 import math
 import os
 import re
+import sys
 import uuid
 from pathlib import Path
 
 from luminary_memory.api import MemoryClient
 from luminary_memory.config import EVIDENCE_CONFIDENCE, Settings, load_config_file
+from luminary_memory.embeddings.fastembed import FastembedEngine
 from luminary_memory.lifecycle.validity import is_current as _current
 from luminary_memory.types import Memory
 
@@ -285,6 +288,19 @@ def _recall(client, text, session, agent, settings, scope):
     return response
 
 
+# One embedding engine per (model, cache) for the life of the process. A client is built
+# per request, but loading the model costs seconds, so only the first request pays it.
+_engines: dict[tuple, FastembedEngine] = {}
+
+
+def _engine(settings: Settings) -> FastembedEngine:
+    key = (settings.embedding_model, settings.model_cache_dir)
+    if key not in _engines:
+        _engines.clear()  # a changed model replaces the old one instead of keeping both in memory
+        _engines[key] = FastembedEngine(model_name=settings.embedding_model, cache_dir=settings.model_cache_dir)
+    return _engines[key]
+
+
 def dispatch(request: dict, *, client: MemoryClient | None = None) -> dict:
     """Execute one validated native-adapter request; close only owned clients.
 
@@ -293,8 +309,9 @@ def dispatch(request: dict, *, client: MemoryClient | None = None) -> dict:
     """
     if not isinstance(request, dict):
         raise TypeError("request must be a JSON object")
-    # Native adapters spawn a fresh interpreter per operation, so editing the
-    # config file takes effect on the next call without restarting the host.
+    # Re-read on every call so edits take effect without restarting the host. The
+    # persistent read bridge (``serve``) relies on its per-frame environment reset
+    # for this: without it the first request's values would outlive later edits.
     load_config_file()
     agent = request.get("agent")
     if not isinstance(agent, str) or not re.fullmatch(r"[a-z][a-z0-9._-]{0,63}", agent):
@@ -379,7 +396,7 @@ def dispatch(request: dict, *, client: MemoryClient | None = None) -> dict:
     if client is None:
         if settings.backend == "sqlite":
             Path(settings.db_path).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
-        client = MemoryClient(settings=settings, scope=scope)
+        client = MemoryClient(settings=settings, scope=scope, engine=_engine(settings))
     elif client.scope != scope or client.settings.scope_include_global:
         raise PermissionError("embedded client must use the exact adapter scope without global rows")
     try:
@@ -452,3 +469,88 @@ def dispatch(request: dict, *, client: MemoryClient | None = None) -> dict:
     finally:
         if owned:
             client.close()
+
+
+def _failure(reason: str, message: str) -> dict:
+    return {"ok": False, "status": "error", "reason": reason, "message": message,
+            "context": "", "memories": [], "stored": 0, "deleted": 0}
+
+
+def guarded_dispatch(request) -> dict:
+    """``dispatch`` for a process boundary: always returns a reply, never a traceback."""
+    try:
+        # Embedding runtimes must not corrupt the machine-readable response.
+        with contextlib.redirect_stdout(sys.stderr):
+            return dispatch(request)
+    except (ValueError, TypeError, UnicodeDecodeError) as exc:
+        return _failure("invalid_request", str(exc))
+    except Exception as exc:  # noqa: BLE001 — process boundary; never expose credentials
+        return _failure(type(exc).__name__,
+                        "Memory operation failed; inspect local configuration and store access.")
+
+
+READ_ONLY_ACTIONS = {"core", "recall", "activity"}
+
+
+def _serve_request(request) -> dict:
+    """Serve mode answers reads and warm-up only; every write keeps its one-shot process."""
+    action = request.get("action") if isinstance(request, dict) else None
+    if action == "warm":
+        try:
+            with contextlib.redirect_stdout(sys.stderr):
+                load_config_file()
+                _engine(Settings()).embed("warm")
+        except Exception as exc:  # noqa: BLE001 — offline or a bad cache must not end the process
+            return _failure(type(exc).__name__, "The embedding model could not be loaded; recall will try again when asked.")
+        return _reply("ok", "Embedding model is loaded.")
+    if action not in READ_ONLY_ACTIONS:
+        return _failure("read_only_bridge", "The persistent bridge only serves core, recall and activity.")
+    return guarded_dispatch(request)
+
+
+def serve(stdin, stdout) -> None:
+    """Answer newline-delimited frames until stdin closes, keeping the embedding model warm.
+
+    A frame is ``{"id", "request", "context"}``. Identity comes from ``context``, which only
+    the host adapter writes to this pipe; it is copied into the per-request environment that
+    ``dispatch`` already trusts and removed afterwards, so one request can never act with
+    another's rights. Evidence for writes is a different channel and is not accepted here.
+    """
+    name = "LUMINARY_BRIDGE_CONTEXT"
+    saved = os.environ.get(name)
+    # What the process was started with. ``dispatch`` loads ``luminary.env`` into the environment,
+    # so without this reset the first request's values would outlive later edits to the file.
+    started = {key: value for key, value in os.environ.items() if key.startswith("LUMINARY_")}
+    try:
+        while True:
+            line = stdin.readline(MAX_REQUEST_BYTES + 1)
+            if not line:
+                return
+            frame_id = None
+            try:
+                if len(line) > MAX_REQUEST_BYTES:
+                    raise ValueError(f"request exceeds {MAX_REQUEST_BYTES} bytes")
+                frame = json.loads(line)
+                if not isinstance(frame, dict) or "request" not in frame:
+                    raise ValueError("frame must be an object with a request")
+                frame_id = frame.get("id")
+                for key in [key for key in os.environ if key.startswith("LUMINARY_") and key not in started]:
+                    del os.environ[key]
+                os.environ.update(started)
+                context = frame.get("context")
+                if context is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = json.dumps(context)
+                response = _serve_request(frame["request"])
+            except (ValueError, TypeError) as exc:
+                response = _failure("invalid_request", str(exc))
+            stdout.write(json.dumps({"id": frame_id, "response": response}, ensure_ascii=False) + "\n")
+            stdout.flush()
+            if len(line) > MAX_REQUEST_BYTES:
+                return
+    finally:
+        if saved is None:
+            os.environ.pop(name, None)
+        else:
+            os.environ[name] = saved

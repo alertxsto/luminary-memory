@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 import type { ExtensionAPI, ExtensionContext } from '@earendil-works/pi-coding-agent';
-import { matchesKey, truncateToWidth } from '../common/terminal-text.js';
+import { matchesKey, terminalRows, truncateToWidth } from '../common/terminal-text.js';
 import { TABS } from '../common/console-contract.js';
 import { InspectorController } from '../common/console-controller.js';
 import { createInspectorTransport } from '../common/inspector-transport.js';
@@ -77,7 +77,7 @@ export function registerPiInspector(pi: ExtensionAPI) {
           tui.requestRender();
         };
         component = new ZentuiInspectorView(
-          view, key, truncateToWidth, (role, text) => theme.fg(role, text), done, repaint, () => tui.terminal.rows,
+          view, key, truncateToWidth, (role, text) => theme.fg(role, text), done, repaint, () => terminalRows(tui),
         );
         const unsubscribe = view.subscribe(repaint);
         return { render: width => component!.render(width), handleInput: data => component!.handleInput(data), handleMouse: event => component!.handleMouse(event), invalidate: () => component!.invalidate(), focus: () => component!.focus(), blur: () => component!.blur(), dispose: unsubscribe };

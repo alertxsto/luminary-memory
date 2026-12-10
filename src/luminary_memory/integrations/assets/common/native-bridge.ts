@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import { bridgeEnvironment, type RememberSource } from "./bridge-source.js";
 import { ensureBridgePython, resolveBridgePython } from "./bridge-launch.js";
+import { warmCall, warmUp } from "./warm-bridge.js";
 
 export type Agent = "pi" | "omp";
 /** The slice of the host's ExtensionContext the bridge uses; pi and omp both satisfy it. */
@@ -23,9 +24,48 @@ export function failure(message: string): Reply {
   return { ok: false, status: "error", reason: "adapter_error", message, context: "", memories: [], stored: 0, deleted: 0 };
 }
 
+/** How long a turn waits for recall before it goes out without it. Core is never waited on this way. */
+export const RECALL_BUDGET_MS = 2500;
+export function within(reply: Promise<Reply>, ms: number, action: Action): Promise<Reply> {
+  let timer: ReturnType<typeof setTimeout>;
+  const late = new Promise<Reply>((done) => {
+    timer = setTimeout(() => done({ ...failure(`Luminary ${action} was still loading; this turn went without it.`), ok: true, status: "skipped", reason: "late" }), ms);
+  });
+  return Promise.race([reply, late]).finally(() => clearTimeout(timer));
+}
+
+const READS = new Set<Action>(["core", "recall", "activity"]);
+const warmKey = (agent: Agent) => `${agent}:${resolveBridgePython(agent, "__LUMINARY_PYTHON__")}`;
+/** Load the embedding model in the background so the first recall is not the one that pays for it. */
+export function prewarm(agent: Agent, ctx: BridgeContext) {
+  warmUp({ key: warmKey(agent), python: resolveBridgePython(agent, "__LUMINARY_PYTHON__"), cwd: ctx.cwd, timeoutMs: 120_000 });
+}
+
+function toReply(value: Record<string, unknown>): Reply {
+  if (!value || typeof value.ok !== "boolean" || typeof value.status !== "string") throw new Error("invalid response shape");
+  return {
+    ok: value.ok, status: value.status, reason: typeof value.reason === "string" ? value.reason : "",
+    message: typeof value.message === "string" ? value.message : "",
+    context: typeof value.context === "string" ? value.context : "",
+    memories: Array.isArray(value.memories) ? value.memories : [],
+    stored: Number.isSafeInteger(value.stored) ? value.stored as number : 0,
+    deleted: Number.isSafeInteger(value.deleted) ? value.deleted as number : 0,
+  };
+}
+
 /** No shell, bounded input/output, and no transcript writes in this extension. */
 export async function bridge(agent: Agent, ctx: BridgeContext, action: Action, args: Arguments, signal?: AbortSignal, source?: RememberSource, healed = false): Promise<Reply> {
   if (signal?.aborted) return failure("Luminary request cancelled");
+  if (READS.has(action) && !source && !healed) {
+    // Reads go to the warm child when it is usable; anything else falls through to a one-shot process.
+    const workspace = resolve(ctx.cwd), session_id = ctx.sessionManager.getSessionId();
+    const reply = await warmCall({
+      key: warmKey(agent), python: resolveBridgePython(agent, "__LUMINARY_PYTHON__"), cwd: ctx.cwd,
+      request: { ...args, action, agent, workspace, session_id }, context: { agent, workspace, session_id },
+      timeoutMs: action === "recall" ? 30_000 : 15_000, signal, onlyIfIdle: action !== "recall",
+    });
+    if (reply) { try { return toReply(reply); } catch { /* fall back to a one-shot process */ } }
+  }
   const request = JSON.stringify({ ...args, action, agent, workspace: resolve(ctx.cwd), session_id: ctx.sessionManager.getSessionId() });
   if (Buffer.byteLength(request, "utf8") > MAX_OUTPUT) return failure("Luminary request exceeds 256 KiB");
   const { promise, resolve: resolveReply } = Promise.withResolvers<Reply>();
@@ -92,16 +132,9 @@ export async function bridge(agent: Agent, ctx: BridgeContext, action: Action, a
     }
     try {
       const value = JSON.parse(raw);
-      if (!value || typeof value.ok !== "boolean" || typeof value.status !== "string") throw new Error("invalid response shape");
-      if (code !== 0 && value.ok) throw new Error(`bridge exited with code ${code}`);
-      finish({
-        ok: value.ok, status: value.status, reason: typeof value.reason === "string" ? value.reason : "",
-        message: typeof value.message === "string" ? value.message : "",
-        context: typeof value.context === "string" ? value.context : "",
-        memories: Array.isArray(value.memories) ? value.memories : [],
-        stored: Number.isSafeInteger(value.stored) ? value.stored : 0,
-        deleted: Number.isSafeInteger(value.deleted) ? value.deleted : 0,
-      });
+      const reply = toReply(value);
+      if (code !== 0 && reply.ok) throw new Error(`bridge exited with code ${code}`);
+      finish(reply);
     } catch (error) {
       finish(failure(`Invalid Luminary bridge response (exit ${code}): ${String(error).slice(0, 300)}`));
     }

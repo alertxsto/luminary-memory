@@ -271,7 +271,7 @@ The full list, with provider-specific settings, is in the
 **Privacy.** Nothing leaves your machine unless you turn on LLM curation (turn
 text goes to the endpoint you set), PostgreSQL (it connects to your DSN), or the
 Hermes Telegram activity hook (new memory text is posted to your chat). The
-first recall downloads the embedding model once; after that it works offline.
+first run downloads the embedding model once; after that it works offline.
 Scope is an application boundary between users, workspaces and agents, not
 protection against another process running as the same OS user.
 

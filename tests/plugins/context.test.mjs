@@ -11,6 +11,20 @@ import { z } from 'zod';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 // Boundary units: only OS process completion and native drawing are replaced.
+// The persistent bridge child: `bridge --serve` answers one JSON frame per line.
+function serveChild(answer) {
+  const child = new EventEmitter();
+  child.stdout = Object.assign(new EventEmitter(), { setEncoding() {}, unref() {} });
+  child.stderr = Object.assign(new EventEmitter(), { unref() {} });
+  child.stdin = Object.assign(new EventEmitter(), { unref() {}, write(frame, done) {
+    const { id, request } = JSON.parse(frame);
+    queueMicrotask(() => child.stdout.emit('data', JSON.stringify({ id, response: answer(request) }) + '\n'));
+    done?.();
+  } });
+  child.kill = () => {}; child.unref = () => {};
+  return child;
+}
+
 // These check our authority/lifecycle decisions, not real-host SDK acceptance.
 for (const agent of ['opencode', 'pi', 'omp']) {
   test(`${agent}: empty recall is silent; current references stay out of system and transcript`, async () => {
@@ -35,7 +49,8 @@ for (const agent of ['opencode', 'pi', 'omp']) {
     };
     // Each child delivers a complete external bridge response. No forwarding
     // assertions: the observable contract is absence, authority and replacement.
-    globalThis[spawnKey] = () => {
+    globalThis[spawnKey] = (_command, args = []) => {
+      if (args.includes('--serve')) return serveChild((request) => (request.action === 'core' ? coreReply : reply));
       const child = new EventEmitter();
       child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
       child.stdin = new EventEmitter();
@@ -144,7 +159,8 @@ test('opencode: core baseline is request-local, refreshable and independent of r
     for (const handler of handlers.get(event) ?? []) result = await handler(payload, context) ?? result;
     return result;
   };
-  globalThis[spawnKey] = () => {
+  globalThis[spawnKey] = (_command, args = []) => {
+    if (args.includes('--serve')) return serveChild((request) => { requests.push(request); return replies[request.action] ?? empty(); });
     const child = new EventEmitter();
     child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
     child.stdin = new EventEmitter();
@@ -295,7 +311,8 @@ for (const agent of ['pi', 'omp']) {
       for (const handler of handlers.get(event) ?? []) result = await handler(payload, context) ?? result;
       return result;
     };
-    globalThis[spawnKey] = () => {
+    globalThis[spawnKey] = (_command, args = []) => {
+      if (args.includes('--serve')) return serveChild((request) => { requests.push(request); return replies[request.action] ?? empty(); });
       const child = new EventEmitter();
       child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
       child.stdin = new EventEmitter();

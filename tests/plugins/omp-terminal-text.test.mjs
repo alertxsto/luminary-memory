@@ -55,3 +55,14 @@ for (const agent of ["omp", "pi", "opencode"]) {
     assert.deepEqual(bundle.match(/(?:from|import)\s*\(?\s*["'](?:@oh-my-pi|@earendil-works|@mariozechner)\/pi-tui[^"']*["']/g) ?? [], []);
   });
 }
+
+test("terminalRows survives hosts that drop terminal.rows", async () => {
+  const { module, cleanup } = await load();
+  try {
+    assert.equal(module.terminalRows({ terminal: { rows: 40 } }), 40);
+    assert.equal(module.terminalRows({ terminal: { size: () => ({ rows: 31 }) } }), 31);
+    const fallback = module.terminalRows({});
+    assert.ok(Number.isInteger(fallback) && fallback > 0);
+    assert.equal(module.terminalRows(undefined), fallback);
+  } finally { await cleanup(); }
+});

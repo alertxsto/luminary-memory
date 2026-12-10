@@ -683,79 +683,6 @@ class SQLiteBackend(InspectorSQL, MemoryBackend):
         ).fetchall()
         return [(int(r["id"]), str(r["temporal_at"]), int(r["access_count"] or 0)) for r in rows]
 
-    def scan_embeddings(
-        self,
-        scope: dict | None = None,
-        include_global: bool = False,
-    ) -> tuple[list[int], list[list[float]]]:
-        """Lightweight (id, embedding) pairs for vectorized scans.
-
-        Only reads the embedding blob (no JSON/tags/content decode), so the
-        rule auto-replace scan can stay vectorized on large stores without
-        materializing full Memory objects for every row.
-        """
-        where, params = scope_sql(scope, alias="m", include_global=include_global, active_only=True)
-        rows = self.conn.execute(
-            f"SELECT m.id, m.embedding FROM memories m "
-            f"WHERE m.embedding IS NOT NULL AND {where}",
-            params,
-        ).fetchall()
-        parsed: list[tuple[int, np.ndarray]] = []
-        for row in rows:
-            try:
-                vec = np.frombuffer(row["embedding"], dtype=np.float32)
-            except (TypeError, ValueError):
-                continue
-            if vec.size and np.isfinite(vec).all():
-                parsed.append((int(row["id"]), vec))
-        if not parsed:
-            return [], []
-        # Cosine-style callers need one dimension. Keep the first stored
-        # dimension and skip malformed/old-model rows instead of crashing
-        # maintenance on a partially migrated store.
-        dimension = parsed[0][1].size
-        parsed = [(mid, vec) for mid, vec in parsed if vec.size == dimension]
-        ids = [mid for mid, _vec in parsed]
-        vecs = [vec.tolist() for _mid, vec in parsed]
-        return ids, vecs
-
-    def scan_embeddings_matrix(
-        self,
-        scope: dict | None = None,
-        include_global: bool = False,
-    ) -> tuple[list[int], np.ndarray]:
-        """(id list, N×D float32 matrix) for batched cosine scans.
-
-        Faster than :meth:`scan_embeddings` for large stores: stacks the raw
-        embedding blobs into one matrix without an intermediate Python list
-        of lists, so the rule auto-replace scan stays a single matmul.
-        """
-        where, params = scope_sql(scope, alias="m", include_global=include_global, active_only=True)
-        rows = self.conn.execute(
-            f"SELECT m.id, m.embedding FROM memories m "
-            f"WHERE m.embedding IS NOT NULL AND {where}",
-            params,
-        ).fetchall()
-        if not rows:
-            return [], np.empty((0, 0), dtype=np.float32)
-        parsed: list[tuple[int, np.ndarray]] = []
-        for row in rows:
-            try:
-                vec = np.frombuffer(row["embedding"], dtype=np.float32)
-            except (TypeError, ValueError):
-                continue
-            if vec.size and np.isfinite(vec).all():
-                parsed.append((int(row["id"]), vec))
-        if not parsed:
-            return [], np.empty((0, 0), dtype=np.float32)
-        dimension = parsed[0][1].size
-        parsed = [(mid, vec) for mid, vec in parsed if vec.size == dimension]
-        if not parsed:
-            return [], np.empty((0, 0), dtype=np.float32)
-        ids = [mid for mid, _vec in parsed]
-        mat = np.vstack([vec for _mid, vec in parsed])
-        return ids, mat
-
     def touch_memories(self, ids: list[int]) -> None:
         """Bump access_count + last_accessed_at for *ids* in one statement.
 
@@ -840,8 +767,11 @@ class SQLiteBackend(InspectorSQL, MemoryBackend):
         ]
         if identifier_terms:
             clauses = " OR ".join("LOWER(m.content) LIKE LOWER(?)" for _ in identifier_terms)
+            # Bounded: a hyphenated word such as "long-term" matches most rows,
+            # and materializing all of them (with embeddings) cost 1.5 s at 20k.
+            bound = "" if limit is None else f" ORDER BY m.id DESC LIMIT {max(1, int(limit)) * 5}"
             exact_rows = self.conn.execute(
-                f"SELECT m.* FROM memories m WHERE ({clauses}) AND {where}",
+                f"SELECT m.* FROM memories m WHERE ({clauses}) AND {where}{bound}",
                 tuple(f"%{term}%" for term in identifier_terms) + tuple(params),
             ).fetchall()
             for row in exact_rows:

@@ -5,7 +5,7 @@ import { InspectorController } from '../common/console-controller.js';
 import { createInspectorTransport } from '../common/inspector-transport.js';
 import { inspectorActions, inspectorRows, inspectorRowContent, inspectorContextLine, confirmTerminalText, runInspectorAction, type NativeDialogs } from '../common/console-actions.js';
 import { TerminalInspectorView, type InspectorIntent } from '../common/terminal-view.js';
-import { matchesKey, truncateToWidth } from '../common/terminal-text.js';
+import { matchesKey, terminalRows, truncateToWidth } from '../common/terminal-text.js';
 
 export function registerOmpInspector(pi: ExtensionAPI) {
   // Each omp parent/child/sibling receives its own factory closure.
@@ -68,7 +68,7 @@ export function registerOmpInspector(pi: ExtensionAPI) {
     while (live()) {
       const intent = await ctx.ui.custom<InspectorIntent>((tui, theme, _keys, done) => {
         close = () => done({ type: 'close' });
-        const component = new TerminalInspectorView(view, matchesKey, truncateToWidth, (role, text) => theme.fg(role as 'accent' | 'muted' | 'warning', text), done, () => tui.requestRender(), () => tui.terminal.rows);
+        const component = new TerminalInspectorView(view, matchesKey, truncateToWidth, (role, text) => theme.fg(role as 'accent' | 'muted' | 'warning', text), done, () => tui.requestRender(), () => terminalRows(tui));
         const unsubscribe = view.subscribe(() => tui.requestRender());
         return { render: width => component.render(width), handleInput: data => component.handleInput(data), invalidate: () => component.invalidate(), dispose: unsubscribe };
       }, { overlay: true });

@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-
-from fastembed import TextEmbedding
+from typing import TYPE_CHECKING
 
 from luminary_memory.config import Settings
 
+if TYPE_CHECKING:
+    from fastembed import TextEmbedding as _TextEmbedding
+
 logger = logging.getLogger(__name__)
+
+# Imported on first use: the runtime costs about 0.6 s and most bridge calls never embed.
+TextEmbedding = None
 
 
 class FastembedEngine:
@@ -21,7 +26,7 @@ class FastembedEngine:
         self.model_name = model_name or settings.embedding_model
         self.cache_dir = cache_dir or settings.model_cache_dir or None
         self.threads = threads
-        self._model: TextEmbedding | None = None
+        self._model: _TextEmbedding | None = None
 
     def _model_is_cached(self) -> bool:
         """True when the weights are already on disk.
@@ -37,7 +42,12 @@ class FastembedEngine:
         stem = self.model_name.rsplit("/", 1)[-1]
         return any(child.is_dir() and stem in child.name for child in root.iterdir())
 
-    def _load(self) -> TextEmbedding:
+    def _load(self) -> _TextEmbedding:
+        global TextEmbedding
+        if TextEmbedding is None:
+            from fastembed import TextEmbedding as loaded
+
+            TextEmbedding = loaded
         if self.cache_dir:
             # fastembed downloads into the cache on first use; a missing parent
             # turns that into a confusing download error instead of a mkdir.
@@ -57,7 +67,7 @@ class FastembedEngine:
         return self._model
 
     @property
-    def model(self) -> TextEmbedding:
+    def model(self) -> _TextEmbedding:
         if self._model is None:
             self._load()
         assert self._model is not None

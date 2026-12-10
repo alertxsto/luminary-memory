@@ -59,8 +59,9 @@ Precedence is:
 `LUMINARY_INSPECTOR_*` authority/control channels are never read from the file.
 An inspector returns `unavailable` for an explicitly selected missing file or
 an unreadable or oversized file rather than opening a fallback store. Native
-adapters spawn a fresh Python process for each operation, so edits apply
-on the next tool call without restarting the host. Direct library users keep
+adapters read it again for every operation (reads share one long-lived process,
+writes use a fresh one), so edits apply on the next tool call without restarting
+the host. Direct library users keep
 environment-only behaviour unless they call `load_config_file()` themselves.
 
 ```ini

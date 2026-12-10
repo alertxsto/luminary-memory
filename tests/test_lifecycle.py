@@ -1,9 +1,11 @@
 from datetime import UTC, datetime, timedelta
 
 from luminary_memory.backends.sqlite import SQLiteBackend
+from luminary_memory.config import Settings
 from luminary_memory.lifecycle.cleanup import cleanup_expired
 from luminary_memory.lifecycle.consolidate import consolidate
 from luminary_memory.lifecycle.prune import prune
+from luminary_memory.lifecycle.runner import run_lifecycle
 from luminary_memory.types import Memory
 
 
@@ -442,3 +444,13 @@ def test_ledger_retention_env_vars(monkeypatch):
     assert settings.episode_max_rows == 123
     assert settings.event_max_rows == 456
     assert settings.evidence_max_rows == 789
+
+
+def test_core_rule_survives_when_rule_importance_is_raised_later(tmp_path):
+    b = SQLiteBackend(str(tmp_path / "t.db"))
+    core_id = b.add(Memory(content="Always answer in Indonesian", tags=["core"], importance=0.9,
+                           last_accessed_at="2025-01-01T00:00:00+00:00"))
+    settings = Settings()
+    settings.rule_importance = 0.95  # saved at the old 0.9 floor, now below the pin line
+    run_lifecycle(b, settings=settings)
+    assert b.get(core_id) is not None
