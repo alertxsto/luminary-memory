@@ -1,6 +1,6 @@
 name: luminary
 version: 0.3.8
-description: "Luminary Memory — self-hosted memory with 4-strategy recall (semantic, keyword, temporal, graph), RRF fusion, and lifecycle maintenance."
+description: "Luminary Memory: unlimited long-term memory for Hermes. Remembers everything, recalls only what each turn needs (semantic, keyword, temporal and graph search, fused)."
 license: Apache-2.0
 requires_hermes: ">=0.22.5"
 pip_dependencies:

@@ -2,7 +2,7 @@
 
 ## Product
 
-Luminary Memory is a self-hosted memory layer for AI agents. It stores
+Luminary Memory is unlimited long-term memory for AI agents. It stores
 evidence-backed facts locally, retrieves scoped context conservatively, and
 keeps durable core memories separate from ordinary query recall.
 

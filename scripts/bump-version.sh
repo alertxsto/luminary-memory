@@ -86,9 +86,6 @@ edits = [
     ("pyproject.toml", r'^version = "(\d+\.\d+\.\d+)"', f'version = "{new}"'),
     ("src/luminary_memory/__init__.py", r'__version__ = "(\d+\.\d+\.\d+)"', f'__version__ = "{new}"'),
     ("src/luminary_memory/hermes/plugin.yaml", r'^version: (\d+\.\d+\.\d+)$', f"version: {new}"),
-    ("website/index.html", r'v\d+\.\d+\.\d+ - Self-Hosted Memory Layer', f"v{new} - Self-Hosted Memory Layer"),
-    ("README.md", r'v\d+\.\d+\.\d+ → v1\.0\.0', f"v{new} → v1.0.0"),
-    ("docs/ROADMAP.md", r'v\d+\.\d+\.\d+ → v1\.0\.0', f"v{new} → v1.0.0"),
     ("install.sh", r'VERSION="\$\{LUMINARY_VERSION:-(\d+\.\d+\.\d+)\}"', f'VERSION="${{LUMINARY_VERSION:-{new}}}"'),
     ("install.ps1", r'\$Version = "(\d+\.\d+\.\d+)"', f'$Version = "{new}"'),
 ]

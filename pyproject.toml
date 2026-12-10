@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "luminary-memory"
 version = "0.3.8"
-description = "A lightweight, self-hosted memory layer for AI agents"
+description = "Unlimited long-term memory for AI agents. It remembers everything and shows the model only what each turn needs."
 readme = "README.md"
 license = { text = "Apache-2.0" }
 authors = [{ name = "Dwiky Candra" }]

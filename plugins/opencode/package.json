@@ -1,7 +1,7 @@
 {
   "name": "luminary-memory-opencode",
   "version": "0.3.8",
-  "description": "Luminary-maintained scoped memory plugin for OpenCode V2",
+  "description": "Unlimited long-term memory for OpenCode, scoped to you and your project",
   "type": "module",
   "main": "./dist/index.js",
   "exports": {

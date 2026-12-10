@@ -7,12 +7,12 @@ license: Apache-2.0
 platforms: [linux, macos, windows]
 metadata:
   hermes:
-    tags: [memory, recall, self-hosted, sqlite, pgvector, provider]
+    tags: [memory, recall, unlimited-memory, sqlite, pgvector, provider]
 ---
 
 # luminary-memory (Hermes integration)
 
-**luminary-memory** is a self-hosted memory layer that plugs into Hermes through
+**luminary-memory** is unlimited long-term memory for Hermes, plugged in through
 the public memory-provider contract. It gives agents durable cross-session memory:
 auto-recall relevant context every turn, curated retention for completed turns, and
 explicit tools for on-demand memory access. Retrieval is local and uses zero

@@ -1,6 +1,6 @@
 # Luminary Memory — Hermes memory provider
 
-Self-hosted, owner-scoped long-term memory for Hermes Agent. It runs on your
+Unlimited, owner-scoped long-term memory for Hermes Agent. It runs on your
 machine: SQLite by default, optional PostgreSQL/pgvector. No hosted service and
 no account.
 

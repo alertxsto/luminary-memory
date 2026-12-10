@@ -1,14 +1,6 @@
 # luminary-memory
 
-A lightweight, self-hosted memory layer for AI agents.
-
-> Released baseline: `0.3.5` — native interactive memory inspection across the
-> verified hosts, backed by the strict scoped accuracy path: scope isolation,
-> evidence/provenance, conflict history, abstention, delivery-safe Telegram
-> activity reporting, and scoped JSONL transparency events. Verification:
-> the tagged Publish workflow passed native-package, real-model, and official
-> Hermes SDK gates. Local standalone tests passed with unavailable SDK cases
-> skipped and the known Windows POSIX-permission test deselected.
+Unlimited long-term memory for AI agents. It remembers everything and shows the model only what each turn needs.
 
 ## What it does
 

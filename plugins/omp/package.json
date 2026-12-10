@@ -1,7 +1,7 @@
 {
   "name": "luminary-memory-omp",
   "version": "0.3.8",
-  "description": "Luminary-maintained scoped memory extension for oh-my-pi, backed by the Luminary Python bridge",
+  "description": "Unlimited long-term memory for oh-my-pi, scoped to you and your project",
   "type": "module",
   "main": "./dist/index.js",
   "exports": {

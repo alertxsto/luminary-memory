@@ -1,7 +1,7 @@
 # Luminary for Hermes Agent
 
-A memory provider that replaces Hermes's built-in `MEMORY.md` / `USER.md` with a
-searchable local store. Hermes recalls only what each turn needs instead of
+Unlimited long-term memory for Hermes. This provider replaces the built-in
+`MEMORY.md` / `USER.md` with a searchable store on your machine. Hermes recalls only what each turn needs instead of
 loading one growing file into every prompt.
 
 - **Auto-recall** before every turn, with zero LLM tokens spent on retrieval.
