@@ -123,7 +123,7 @@ Provider config lives in `~/.hermes/luminary/config.json` (auto-created,
 | `auto_maintain` | `false` | **LLM store review at session end**, keeps/updates/deletes stale or duplicate facts (needs `ingest_llm`) |
 | `consolidate_semantic` | `true` | **Semantic consolidation**, merge near-duplicates via embedding cosine (fallback Jaccard) during lifecycle |
 | `importance_auto` | `true` | **Auto importance estimation**, score memories by recency + access + graph centrality; drives prune & health score |
-| `max_memories` | `1000` | **Hard store cap**, oldest/lowest-importance memories pruned when the store exceeds this |
+| `max_memories` | `0` | **Store cap**, `0` means no cap. A positive number is a hard cap: the oldest/lowest-importance memories are pruned when the store exceeds it |
 | `recall_indicator` | `true` | Show `🌙 Luminary, recalled N memories` |
 | `retain_indicator` | `true` | Show `🌙 Luminary, memory saved` |
 | `backend` | `sqlite` | `sqlite` (zero config) or `pgvector` (scale) |

@@ -454,3 +454,39 @@ def test_core_rule_survives_when_rule_importance_is_raised_later(tmp_path):
     settings.rule_importance = 0.95  # saved at the old 0.9 floor, now below the pin line
     run_lifecycle(b, settings=settings)
     assert b.get(core_id) is not None
+
+
+def test_default_settings_do_not_cap_the_store(tmp_path, monkeypatch):
+    """Luminary is sold as unlimited memory, so a lifecycle pass must not trim a big store
+    unless the user sets max_memories (0 or unset means no cap)."""
+    import random
+
+    from luminary_memory.api import MemoryClient
+    from luminary_memory.config import Settings
+
+    monkeypatch.delenv("LUMINARY_MAX_MEMORIES", raising=False)
+    assert not Settings().max_memories
+
+    class _E:
+        def embed(self, t): return [0.1] * 8
+        def embed_batch(self, ts): return [[0.1] * 8 for _ in ts]
+
+    c = MemoryClient(db_path=str(tmp_path / "nocap.db"), engine=_E())
+    c.settings.consolidate_semantic = False
+    rnd = random.Random(1)
+    c.backend.add_many([
+        Memory(content=f"distinct fact {i} {rnd.random()}", importance=0.5,
+               embedding=[rnd.random() for _ in range(8)])
+        for i in range(1100)
+    ])
+
+    c.run_lifecycle()
+
+    assert c.count() == 1100
+    c.close()
+
+
+def test_the_inspector_accepts_zero_as_no_cap(tmp_path, monkeypatch):
+    from luminary_memory.inspector.native_settings import _SPEC
+
+    assert _SPEC["max_memories"][2][0] == 0

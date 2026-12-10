@@ -24,7 +24,7 @@ _SPEC = {
     "llm_base_url": ("LUMINARY_LLM_BASE_URL", "url", None),
     "llm_model": ("LUMINARY_LLM_MODEL", "text", None),
     "token_budget": ("LUMINARY_TOKEN_BUDGET", "int", (256, 32768)),
-    "max_memories": ("LUMINARY_MAX_MEMORIES", "int", (10, 1_000_000)),
+    "max_memories": ("LUMINARY_MAX_MEMORIES", "int", (0, 1_000_000)),
 }
 _LOCK = threading.RLock()
 _LINE = re.compile(r"^\s*(?:export\s+)?([A-Z0-9_]+)\s*=(.*)$")

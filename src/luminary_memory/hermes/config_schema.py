@@ -24,7 +24,7 @@ CONFIG_SCHEMA = ProviderConfigSchema(
         ProviderField("backend", "Backend", kind="select", default="sqlite", inline=True,
                       options=(ProviderFieldOption("sqlite", "SQLite"), ProviderFieldOption("pgvector", "PostgreSQL / pgvector"))),
         ProviderField("recall_limit", "Recall limit", kind="number", default="10", inline=True),
-        ProviderField("max_memories", "Max memories (store cap)", kind="number", default="1000", inline=True),
+        ProviderField("max_memories", "Max memories (0 = no cap)", kind="number", default="0", inline=True),
         ProviderField("token_budget", "Token budget", kind="number", default="2048", inline=True),
         ProviderField("auto_recall", "Auto recall", kind="bool", default="true", inline=True),
         ProviderField("auto_retain", "Auto retain", kind="bool", default="true", inline=True),

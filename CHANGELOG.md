@@ -4,7 +4,7 @@
 
 ### Changed
 
-- Large stores no longer pay a growing cost on every request. Each request opens a fresh
+- Opening a large store no longer costs more as it grows. Each request opens a fresh
   connection and the schema repair read the whole table twice (180 ms at 50,000
   memories). It now skips both scans when the database is already clean: duplicates
   cannot exist once the unique index is there, and an index makes the lookup for rows
@@ -22,6 +22,14 @@
   shows the model only what each turn needs) in the PyPI, npm and Hermes descriptions,
   the CLI help, the skills, the website and the product brief. It still runs on your
   machine and works offline after the first model download.
+
+- **Default change:** `max_memories` is now `0`, meaning no cap, instead of `1000`. Before,
+  a lifecycle pass trimmed a store above 1,000 memories, oldest and least important first,
+  which contradicted the unlimited-memory description. Set `LUMINARY_MAX_MEMORIES` (or
+  the Hermes `max_memories` setting) to a positive number to get a cap again. Expiry,
+  merging near-duplicates and pruning of memories below the minimum importance still
+  run as before. Recall slows as a store grows (about 0.6 s warm at 50,000 memories),
+  and the docs now say so. The inspector settings form accepts 0 for this value.
 
 ### Removed
 

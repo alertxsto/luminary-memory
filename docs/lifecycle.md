@@ -59,9 +59,12 @@ agent uses. Pinned rules (importance ≥ 0.9) are never downgraded by this pass.
 
 Removes memories below a minimum importance (`LUMINARY_PRUNE_MIN_IMPORTANCE`, default 0.2).
 
-When the store exceeds `max_memories` (default 1000), the oldest and
-lowest-importance memories are pruned first, keeping the store under a hard
-size cap even if importance-based pruning never fires.
+There is no cap by default (`max_memories` is `0`). If you set it above 0 and the
+store exceeds it, the oldest and lowest-importance memories are pruned first,
+keeping the store under a hard size cap even if importance-based pruning never
+fires. Recall reads every stored vector, so it slows as the store grows: warm
+recall took about 0.6 s at 50,000 memories on the test machine. Set a cap if you
+want a ceiling.
 
 **Rule pinning (v0.2.11+):** memories at importance ≥ 0.9 are pinned and never
 pruned — neither by importance threshold nor by the `max_memories` cap. This
