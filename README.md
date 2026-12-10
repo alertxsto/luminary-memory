@@ -196,8 +196,8 @@ each request without saving it into the conversation.
 
 A lifecycle pass keeps the store lean: expire by TTL, merge near-duplicates
 (embedding similarity, with a keyword fallback), and prune low-importance
-memories. Pinned rules are exempt. `max_memories` (default 1000) is a hard cap
-that trims the oldest, least important entries first. `health_score()` gives a
+memories. Pinned rules are exempt. There is no store cap by default; set
+`max_memories` for a hard cap that trims the oldest, least important entries first. `health_score()` gives a
 0-100 checkup with recommendations.
 
 ---

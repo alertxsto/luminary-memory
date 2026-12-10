@@ -6,7 +6,7 @@ license: Apache-2.0
 
 # Luminary Memory (OpenCode)
 
-Luminary is a self-hosted, scoped memory layer for OpenCode V2. The plugin runs
+Luminary gives OpenCode V2 unlimited long-term memory, scoped to you and your project. The plugin runs
 on the OpenCode server and exposes four native tools. Retrieval is local and
 does not spend model tokens; optional write-time curation can call an
 OpenAI-compatible endpoint.
