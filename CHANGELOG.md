@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.3.9] - 2026-12-10
+
+### Changed
+
+- Large stores no longer pay a growing cost on every request. Each request opens a fresh
+  connection and the schema repair read the whole table twice (180 ms at 50,000
+  memories). It now skips both scans when the database is already clean: duplicates
+  cannot exist once the unique index is there, and an index makes the lookup for rows
+  without a hash free. A database that still needs repair is repaired exactly as before.
+- Query expansion and `core` ordering use a new index that starts with the scope
+  columns, so SQLite stops at the limit instead of sorting every memory in the scope
+  (113 ms to 1 ms at 50,000 memories, same results).
+- Vector search computes its norms without a full-size temporary array (about 35 ms
+  faster at 50,000 memories, same scores to 1e-6).
+- Measured on a synthetic 50,000-memory store built like real data, same machine, back
+  to back: warm recall 1.2 s to 0.6 s and `core` 0.25 s to 0.08 s. The two new indexes
+  are built once on the first open after upgrading (about 250 ms at 50,000 memories).
+  Results do not change: tests pin the order and scores of every path touched.
+- Luminary is now described as unlimited long-term memory (it remembers everything and
+  shows the model only what each turn needs) in the PyPI, npm and Hermes descriptions,
+  the CLI help, the skills, the website and the product brief. It still runs on your
+  machine and works offline after the first model download.
+
+### Removed
+
+- The "Released baseline 0.3.5" note on the docs landing page, a version pin in docs.
+  Release facts are in this changelog and the GitHub releases.
+- Three `bump-version.sh` edits whose target text no longer existed.
+
+### Known limits
+
+- `core` still reads the scope to find the memories tagged `core` (about 80 ms at 50,000
+  memories), because SQLite does not use an index for `tags LIKE`.
+- Vector search still reads every embedding on each call; warm recall is about 0.6 s at
+  50,000 memories and grows with the store.
+
+
 ## [0.3.8] - 2026-12-10
 
 ### Fixed

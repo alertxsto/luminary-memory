@@ -1,6 +1,6 @@
 {
   "name": "luminary-memory-pi",
-  "version": "0.3.8",
+  "version": "0.3.9",
   "description": "Unlimited long-term memory for pi, scoped to you and your project",
   "type": "module",
   "main": "./dist/index.js",
