@@ -629,3 +629,24 @@ def test_vector_search_batch_path_skips_non_finite_rows(tmp_path):
     found = [(m.content, round(s, 3)) for m, s in b.vector_search([1.0, 0.0], limit=None)]
 
     assert found == [("good", 1.0), ("close", 0.97)]
+
+
+def test_vector_search_matches_the_reference_cosine(tmp_path):
+    import numpy as np
+
+    rng = np.random.default_rng(7)
+    vectors = rng.standard_normal((200, 16)).astype("float32")
+    b = _mk(tmp_path)
+    for index, vector in enumerate(vectors):
+        b.add(Memory(content=f"row {index}", embedding=vector.tolist()))
+    b.add(Memory(content="wrong size", embedding=[1.0, 2.0, 3.0]))
+    b.add(Memory(content="not finite", embedding=[float("nan")] * 16))
+    query = rng.standard_normal(16).astype("float32")
+
+    reference = (vectors @ query) / (np.linalg.norm(vectors, axis=1) * np.linalg.norm(query))
+    expected = [f"row {i}" for i in np.argsort(-reference)[:10]]
+    found = b.vector_search(query.tolist(), limit=10)
+
+    assert [m.content for m, _ in found] == expected
+    for memory, score in found:
+        assert abs(score - reference[int(memory.content.split()[1])]) < 1e-6
