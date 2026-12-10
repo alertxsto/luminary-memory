@@ -310,7 +310,8 @@ class Settings:
         }
     )
     token_budget: int = field(default_factory=lambda: _env_int("LUMINARY_TOKEN_BUDGET", 4096))
-    max_memories: int | None = field(default_factory=lambda: _env_int("LUMINARY_MAX_MEMORIES", 1000))
+    # 0 (the default) means no cap. A positive number is a hard cap that a lifecycle pass enforces.
+    max_memories: int | None = field(default_factory=lambda: _env_int("LUMINARY_MAX_MEMORIES", 0))
     # Append-only ledger retention. 0 disables pruning for that ledger.
     episode_max_rows: int = field(default_factory=lambda: _env_int("LUMINARY_EPISODE_MAX_ROWS", 10000))
     event_max_rows: int = field(default_factory=lambda: _env_int("LUMINARY_EVENT_MAX_ROWS", 50000))

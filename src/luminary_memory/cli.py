@@ -15,7 +15,7 @@ from luminary_memory.integrations.cli import app as hook_app
 
 app = typer.Typer(
     name="luminary-memory",
-    help="Self-hosted memory layer for AI agents.",
+    help="Unlimited long-term memory for AI agents.",
     no_args_is_help=True,
 )
 console = Console()

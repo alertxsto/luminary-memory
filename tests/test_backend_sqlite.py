@@ -629,3 +629,57 @@ def test_vector_search_batch_path_skips_non_finite_rows(tmp_path):
     found = [(m.content, round(s, 3)) for m, s in b.vector_search([1.0, 0.0], limit=None)]
 
     assert found == [("good", 1.0), ("close", 0.97)]
+
+
+def test_vector_search_matches_the_reference_cosine(tmp_path):
+    import numpy as np
+
+    rng = np.random.default_rng(7)
+    vectors = rng.standard_normal((200, 16)).astype("float32")
+    b = _mk(tmp_path)
+    for index, vector in enumerate(vectors):
+        b.add(Memory(content=f"row {index}", embedding=vector.tolist()))
+    b.add(Memory(content="wrong size", embedding=[1.0, 2.0, 3.0]))
+    b.add(Memory(content="not finite", embedding=[float("nan")] * 16))
+    query = rng.standard_normal(16).astype("float32")
+
+    reference = (vectors @ query) / (np.linalg.norm(vectors, axis=1) * np.linalg.norm(query))
+    expected = [f"row {i}" for i in np.argsort(-reference)[:10]]
+    found = b.vector_search(query.tolist(), limit=10)
+
+    assert [m.content for m, _ in found] == expected
+    for memory, score in found:
+        assert abs(score - reference[int(memory.content.split()[1])]) < 1e-6
+
+
+def test_top_by_importance_order_is_unchanged_by_the_index(tmp_path):
+    import random
+
+    rnd = random.Random(5)
+    b = _mk(tmp_path)
+    owners = [("u1", "w1", "a1")] * 120 + [("u1", "w2", "a1")] * 100 + [(None, None, None)] * 30
+    for index, (user, workspace, agent) in enumerate(owners):
+        b.add(Memory(
+            content=f"row {index}", importance=rnd.choice([0.2, 0.5, 0.8]),
+            access_count=rnd.randint(0, 3), user_id=user, workspace_id=workspace, agent_id=agent,
+        ))
+    scope = {"user_id": "u1", "workspace_id": "w1", "agent_id": "a1"}
+
+    def reference(top_n, include_global):
+        rows = [m for m in b.all() if (m.user_id, m.workspace_id, m.agent_id) == ("u1", "w1", "a1")
+                or (include_global and m.user_id is None)]
+        rows = [m for m in rows if m.importance >= 0.3]
+        rows.sort(key=lambda m: (-m.importance, -m.access_count, -m.id))
+        return [m.id for m in rows[:top_n]]
+
+    for include_global in (False, True):
+        found = b.top_by_importance(12, min_importance=0.3, scope=scope, include_global=include_global)
+        assert [m.id for m in found] == reference(12, include_global)
+
+    from luminary_memory.scope import scope_sql
+
+    where, params = scope_sql(scope, alias="m")
+    plan = " ".join(row[3] for row in b.conn.execute(
+        f"EXPLAIN QUERY PLAN SELECT m.id FROM memories m WHERE {where} AND m.importance >= ? "
+        "ORDER BY importance DESC, access_count DESC, id DESC LIMIT 12", (*params, 0.3)).fetchall())
+    assert "idx_memories_scope_importance" in plan and "TEMP B-TREE" not in plan, plan

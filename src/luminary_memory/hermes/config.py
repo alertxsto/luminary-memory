@@ -42,7 +42,7 @@ _DEFAULTS: dict = {
     "auto_maintain": False,  # LLM store review on session end (needs ingest_llm)
     "consolidate_semantic": True,  # embedding-cosine consolidation in lifecycle
     "importance_auto": True,  # auto-estimate importance on ingest/lifecycle
-    "max_memories": 1000,  # hard cap on store size; oldest/lowest-importance pruned when exceeded
+    "max_memories": 0,  # 0 = no cap; a positive number is a hard cap, oldest/lowest-importance pruned when exceeded
     "core_tag": "core",  # tag marking DB-backed core memories (always loaded every session, like MEMORY.md)
     "core_top_n": 12,  # max core memories injected into the system prompt
     "core_budget": 8000,  # max chars of core memory injected into the system prompt

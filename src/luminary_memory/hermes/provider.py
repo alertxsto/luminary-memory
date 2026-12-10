@@ -408,7 +408,7 @@ class LuminaryMemoryProvider(MemoryProvider):
             pg_dsn=self._config.get("pg_dsn", ""),
             token_budget=int(self._config.get("token_budget", 2048)),
             ingest_llm=bool(self._config.get("ingest_llm", False)),
-            max_memories=int(self._config.get("max_memories", 1000) or 0) or None,
+            max_memories=int(self._config.get("max_memories", 0) or 0) or None,
             strict_recall=True,
             evidence_required=True,
             rule_auto_replace=False,

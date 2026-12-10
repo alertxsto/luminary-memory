@@ -836,7 +836,7 @@ class SQLiteBackend(InspectorSQL, MemoryBackend):
             mat = np.vstack(valid)
         if not len(ids):
             return []
-        norms = np.linalg.norm(mat, axis=1)
+        norms = np.sqrt(np.einsum("ij,ij->i", mat, mat))
         sims = (mat @ q) / (norms * qn + 1e-12)
 
         # Top-k via argpartition (O(N) instead of full sort).

@@ -99,3 +99,56 @@ def test_legacy_update_trigger_migrates_without_recursive_fts_corruption(tmp_pat
         backend.conn.execute("INSERT INTO memories_fts(memories_fts, rank) VALUES ('integrity-check', 1)")
     finally:
         backend.close()
+
+
+def test_reopening_a_clean_db_runs_no_full_table_scans(tmp_path):
+    # Every request opens a new connection and runs init_schema, so anything that reads every
+    # row here is a per-request cost that grows with the store (180 ms at 50,000 memories).
+    path = tmp_path / "clean.db"
+    first = sqlite3.connect(path)
+    init_schema(first)
+    first.close()
+
+    conn = sqlite3.connect(path)
+    seen: list[str] = []
+    conn.set_trace_callback(seen.append)
+    init_schema(conn)
+
+    assert not [sql for sql in seen if "GROUP BY" in sql and "content_hash" in sql]
+    plan = conn.execute(
+        "EXPLAIN QUERY PLAN SELECT id, content FROM memories WHERE content_hash IS NULL"
+    ).fetchall()
+    assert any("idx_memories_hash_missing" in row[3] for row in plan), plan
+    conn.close()
+
+
+def test_legacy_db_with_duplicates_is_still_deduplicated_on_first_open(tmp_path):
+    conn = sqlite3.connect(tmp_path / "legacy.db")
+    init_schema(conn)
+    conn.execute("DROP INDEX uq_memories_active_scope_hash")
+    for _ in range(2):
+        conn.execute(
+            "INSERT INTO memories (content, content_hash, user_id, workspace_id, agent_id) "
+            "VALUES ('same fact', 'h1', 'u', 'w', 'a')"
+        )
+    conn.commit()
+
+    init_schema(conn)
+
+    assert conn.execute("SELECT COUNT(*) FROM memories").fetchone()[0] == 1
+    assert conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE name = 'uq_memories_active_scope_hash'"
+    ).fetchone()
+    conn.close()
+
+
+def test_row_without_a_hash_is_backfilled_after_the_index_exists(tmp_path):
+    conn = sqlite3.connect(tmp_path / "late.db")
+    init_schema(conn)
+    conn.execute("INSERT INTO memories (content) VALUES ('written by an older version')")
+    conn.commit()
+
+    init_schema(conn)
+
+    assert conn.execute("SELECT content_hash FROM memories").fetchone()[0]
+    conn.close()

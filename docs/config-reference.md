@@ -225,7 +225,7 @@ The Luminary equivalent of Hermes `MEMORY.md`, stored in the DB.
 
 | Field | Env var | Default | Meaning |
 |-------|---------|---------|---------|
-| `max_memories` | `LUMINARY_MAX_MEMORIES` | `1000` | Hard cap on store size; oldest/lowest importance pruned when exceeded (pinned at ≥ 0.9 are exempt). |
+| `max_memories` | `LUMINARY_MAX_MEMORIES` | `0` | Hard cap on store size, `0` means no cap; when set, oldest/lowest importance are pruned when exceeded (pinned at ≥ 0.9 are exempt). |
 | `episode_max_rows` | `LUMINARY_EPISODE_MAX_ROWS` | `10000` | Keep the newest scoped episode rows; `0` disables ledger pruning. |
 | `event_max_rows` | `LUMINARY_EVENT_MAX_ROWS` | `50000` | Keep the newest scoped audit-event rows; `0` disables ledger pruning. |
 | `evidence_max_rows` | `LUMINARY_EVIDENCE_MAX_ROWS` | `50000` | Keep the newest scoped evidence rows; `0` disables ledger pruning. |
@@ -283,7 +283,7 @@ forward-compatible. This is what the dashboard (`Settings → Memory`) and
 | `db_path` | `""` | Override store path; empty = `$HERMES_HOME/luminary/memory.db`. | ✅ |
 | `backend` | `sqlite` | `sqlite` or `pgvector`. | ✅ |
 | `recall_limit` | `10` | Top-N memories returned per recall. | ✅ |
-| `max_memories` | `1000` | Hard cap on store size; oldest/lowest importance pruned when exceeded. | ✅ |
+| `max_memories` | `0` | Hard cap on store size, `0` means no cap; when set, oldest/lowest importance pruned when exceeded. | ✅ |
 | `token_budget` | `2048` | Recall context budget, measured as described above (bytes by default). | ✅ |
 | `auto_recall` | `true` | Enable per-turn background recall. | ✅ |
 | `auto_retain` | `true` | Record accepted turns in the exact-session continuity ledger and queue completed batches for curation; uncurated automatic transcripts are not promoted into durable memory. | ✅ |
