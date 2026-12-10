@@ -262,6 +262,11 @@ def init_schema(conn: sqlite3.Connection) -> None:
     # report ``database disk image is malformed`` on some SQLite builds.
     import hashlib
 
+    # An empty partial index makes this lookup free; without it every open read the whole table.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_memories_hash_missing "
+        "ON memories(id) WHERE content_hash IS NULL"
+    )
     legacy_rows = conn.execute(
         "SELECT id, content FROM memories WHERE content_hash IS NULL"
     ).fetchall()
@@ -278,7 +283,13 @@ def init_schema(conn: sqlite3.Connection) -> None:
     # from ``find_by_hash`` and race into INSERT. Keep the oldest active row,
     # move derived references to it, and retain the event/episode ledgers for
     # auditability before installing the unique constraint.
-    duplicate_groups = conn.execute(
+    # Once the unique index below exists no two active rows can share a scope and hash, so the
+    # scan is only needed to repair a database that predates it.
+    has_unique_index = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'index' "
+        "AND name = 'uq_memories_active_scope_hash'"
+    ).fetchone() is not None
+    duplicate_groups = [] if has_unique_index else conn.execute(
         "SELECT COALESCE(user_id, ''), COALESCE(workspace_id, ''), "
         "COALESCE(agent_id, ''), COALESCE(session_id, ''), content_hash, "
         "MIN(id) AS survivor, COUNT(*) AS copies "
