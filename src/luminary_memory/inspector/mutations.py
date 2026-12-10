@@ -379,7 +379,8 @@ class PreviewManager:
         if kind == "prune":
             from luminary_memory.lifecycle.prune import prune_candidates
             candidates = prune_candidates(memories, min_importance=args.get("min_importance", settings.prune_min_importance),
-                                          max_count=args.get("max_count"), pin_threshold=getattr(settings, "rule_importance", 0.9))
+                                          max_count=args.get("max_count"), pin_threshold=getattr(settings, "rule_importance", 0.9),
+                                          core_tag=getattr(settings, "core_tag", "core"))
         else:
             from luminary_memory.lifecycle.cleanup import expired_candidates
             candidates = expired_candidates(memories, now=now)

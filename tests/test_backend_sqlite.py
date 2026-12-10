@@ -241,31 +241,6 @@ def test_update_importances_bulk(tmp_path):
     assert by_id[ids[2]] == 0.3  # untouched
 
 
-def test_scan_embeddings_matrix_shape(tmp_path):
-    b = _mk(tmp_path)
-    for i in range(3):
-        b.add(Memory(content=f"fact {i}", embedding=[float(i), 0.0, 0.0]))
-    mid, mat = b.scan_embeddings_matrix()
-    assert len(mid) == 3
-    assert mat.shape == (3, 3)
-    assert mat.dtype.name == "float32"
-
-
-def test_scan_embeddings_ignores_corrupt_and_mixed_dimensions(tmp_path):
-    b = _mk(tmp_path)
-    good_id = b.add(Memory(content="good", embedding=[1.0, 0.0, 0.0]))
-    b.add(Memory(content="old model", embedding=[1.0, 0.0]))
-    b.conn.execute(
-        "INSERT INTO memories (content, embedding) VALUES (?, ?)",
-        ("corrupt", b"not-a-float32-vector"),
-    )
-    b.conn.commit()
-
-    ids, matrix = b.scan_embeddings_matrix()
-    assert ids == [good_id]
-    assert matrix.shape == (1, 3)
-
-
 def test_corrupt_legacy_row_degrades_to_safe_defaults(tmp_path):
     b = _mk(tmp_path)
     mid = b.add(Memory(content="repairable row", embedding=[1.0, 0.0]))
@@ -434,20 +409,6 @@ def test_temporal_scan_lightweight(tmp_path):
     mid, created, acc = rows[0]
     assert mid is not None and created and acc == 2
     assert not hasattr(rows[0], "metadata")  # tuple, not Memory
-
-
-def test_scan_embeddings_pair_matches_matrix(tmp_path):
-    b = _mk(tmp_path)
-    for i in range(3):
-        b.add(Memory(content=f"f{i}", embedding=[float(i), float(i + 1)]))
-    ids_pair, vecs = b.scan_embeddings()
-    ids_mat, mat = b.scan_embeddings_matrix()
-    assert ids_pair == ids_mat
-    assert mat.shape == (3, 2)
-    # float32 round-trip preserves values within tolerance
-    for m, row in zip(vecs, mat, strict=True):
-        for a, bb in zip(m, row, strict=True):
-            assert abs(a - bb) < 1e-6
 
 
 def test_recent_pagination_edge(tmp_path):
@@ -621,3 +582,50 @@ def test_prune_evidence_respects_owner_scope(tmp_path):
     remaining = {row[0] for row in b.conn.execute("SELECT quote FROM memory_evidence")}
     assert remaining == {"mine quote 2", "other quote"}
     b.close()
+
+
+def test_keyword_search_with_hyphenated_word_stays_bounded(tmp_path):
+    b = _mk(tmp_path)
+    b.add_many([Memory(content=f"note {i}: the long-term plan", embedding=[1.0, 0.0]) for i in range(200)])
+    built = []
+    original = b._row_to_memory
+    b._row_to_memory = lambda row: (built.append(1), original(row))[1]
+    rows = b.keyword_search("what is the long-term plan", limit=3)
+    assert len(rows) == 3
+    # Rows decoded for the identifier arm are capped; it used to decode all 200.
+    assert len(built) <= 3 * 5 + 3
+
+
+def test_rare_identifier_is_not_crowded_out_by_a_common_hyphenated_word(tmp_path):
+    b = _mk(tmp_path)
+    b.add(Memory(content="Deploy key is ABC-123", embedding=[1.0, 0.0]))
+    b.add_many([Memory(content=f"note {i}: the long-term plan", embedding=[1.0, 0.0]) for i in range(300)])
+    rows = b.keyword_search("long-term ABC-123", limit=3)
+    assert "ABC-123" in rows[0][0].content
+
+
+def test_vector_search_skips_rows_it_cannot_score(tmp_path):
+    # Rows with another dimension or a non-finite value are skipped, not fatal, and the
+    # good rows still rank correctly. The batch decode must keep this.
+    b = _mk(tmp_path)
+    b.add(Memory(content="good", embedding=[1.0, 0.0]))
+    b.add(Memory(content="close", embedding=[0.8, 0.2]))
+    b.add(Memory(content="wrong size", embedding=[1.0, 0.0, 0.0]))
+    b.add(Memory(content="not finite", embedding=[float("nan"), 0.0]))
+    b.add(Memory(content="no vector"))
+
+    found = [m.content for m, _ in b.vector_search([1.0, 0.0], limit=None)]
+
+    assert found == ["good", "close"]
+
+
+def test_vector_search_batch_path_skips_non_finite_rows(tmp_path):
+    # Every vector has the query's size, so the batch decode runs; NaN rows must still drop.
+    b = _mk(tmp_path)
+    b.add(Memory(content="good", embedding=[1.0, 0.0]))
+    b.add(Memory(content="not finite", embedding=[float("nan"), 0.0]))
+    b.add(Memory(content="close", embedding=[0.8, 0.2]))
+
+    found = [(m.content, round(s, 3)) for m, s in b.vector_search([1.0, 0.0], limit=None)]
+
+    assert found == [("good", 1.0), ("close", 0.97)]

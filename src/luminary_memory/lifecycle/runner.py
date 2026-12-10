@@ -34,6 +34,7 @@ def run_lifecycle(
     pin_threshold = float(
         getattr(settings, "rule_importance", 0.9) if settings else 0.9
     )
+    core_tag = str(getattr(settings, "core_tag", "core") or "core")
 
     # max_memories cap (env LUMINARY_MAX_MEMORIES / Settings / provider config).
     # Pinned rules are exempt inside prune().
@@ -72,7 +73,7 @@ def run_lifecycle(
     # never downgraded by re-estimation.
     reestimated = 0
     if settings is None or settings.importance_auto:
-        from luminary_memory.lifecycle.importance import estimate_importance
+        from luminary_memory.lifecycle.importance import estimate_importance, is_pinned
         from luminary_memory.scope import memory_matches_scope
 
         memories = [
@@ -88,7 +89,7 @@ def run_lifecycle(
         max_access = max((int(m.access_count or 0) for m in memories), default=1)
         changed: list[tuple[float, int]] = []
         for m in memories:
-            if float(getattr(m, "importance", 0.0) or 0.0) >= pin_threshold:
+            if is_pinned(m, pin_threshold, core_tag):
                 continue
             new_imp = estimate_importance(m, max_access=max_access)
             if abs(float(m.importance or 0) - new_imp) > 1e-6:
@@ -119,6 +120,7 @@ def run_lifecycle(
                 threshold=consolidate_threshold,
                 semantic=semantic,
                 pin_threshold=pin_threshold,
+                core_tag=core_tag,
                 scope=scope,
                 include_global=include_global,
             )
@@ -128,6 +130,7 @@ def run_lifecycle(
                 backend,
                 min_importance=min_importance,
                 pin_threshold=pin_threshold,
+                core_tag=core_tag,
                 max_count=max_count,
                 scope=scope,
                 include_global=include_global,

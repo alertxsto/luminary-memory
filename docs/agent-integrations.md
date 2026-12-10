@@ -427,11 +427,37 @@ LUMINARY_LLM_MODEL=gpt-4o-mini
 ```
 
 Process environment wins over the file. Set `LUMINARY_CONFIG_FILE` to another
-path, or to `none` to disable file loading. Bridge processes are spawned per
+path, or to `none` to disable file loading. The bridge reads the file for every
 operation, so edits apply on the next call without restarting the host. The file
 may contain an API key; restrict its permissions to the account that runs the
 agent. See the
 [configuration reference](config-reference.md#config-file-for-native-integrations-and-cli).
+
+## Speed: the persistent read bridge
+
+Recall needs the embedding model, and loading it takes seconds. If every request
+started a fresh Python process, that cost would land before each model request.
+So pi, omp and OpenCode keep one `bridge --serve` process per host for the three
+read actions (`core`, `recall`, `activity`) and send writes (`remember`, `forget`,
+`promote`, `demote`, `turn`) to a fresh one-shot process as before.
+
+- The process starts when a session starts and loads the model in the background.
+  The first run downloads the model, as the first recall always did.
+- Warm, a recall takes tens of milliseconds and `core` a few. Measured on a small
+  store; a large store adds search time.
+- A turn waits at most 2.5 seconds for recall. A slower recall, for example the
+  first one right after the model started loading, is skipped for that turn and
+  the request goes out without it. `core` is never skipped.
+- If the persistent process cannot start, dies or times out, the adapter falls
+  back to the one-shot process, so recall keeps working, only slower.
+- The process exits when the host exits, and after ten minutes without a request
+  it is released. With the model loaded it holds about 1.4 GB of memory (measured
+  with the default multilingual model), and each open host session has its own, so
+  three hosts open at once hold about 4 GB.
+- It serves only `core`, `recall` and `activity` and refuses every write action.
+  A recall still records which memories it returned (access counts), the same as the
+  one-shot process. Identity (agent, workspace, session) comes only from the
+  adapter, never from model input.
 
 ## Use
 

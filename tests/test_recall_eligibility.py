@@ -179,3 +179,28 @@ def test_configured_weights_change_the_ranking(tmp_path):
         assert graph_first.memories[0].id == relational
     finally:
         client.close()
+
+
+def test_widened_retry_never_asks_a_backend_for_every_row(tmp_path):
+    # A miss with a saturated page widens once; on a big store that used to read
+    # and decode every row (6 s at 20,000 memories) before answering "nothing".
+    engine = _Engine(default=lambda text: _unit(1))
+    client = _client(tmp_path, engine)
+    limits: list = []
+    try:
+        for index in range(40):
+            client.ingest(f"distractor row {index}", tags=["noise"])
+        for name in ("vector_search", "keyword_search"):
+            real = getattr(client.backend, name)
+
+            def spy(*args, _real=real, **kwargs):
+                limits.append(kwargs.get("limit", args[1] if len(args) > 1 else None))
+                return _real(*args, **kwargs)
+
+            setattr(client.backend, name, spy)
+
+        client.recall("release channel", limit=2, tags=["answer"], strict=False)
+
+        assert limits and None not in limits, limits
+    finally:
+        client.close()

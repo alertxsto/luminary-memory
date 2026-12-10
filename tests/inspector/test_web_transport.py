@@ -266,9 +266,12 @@ def test_body_limits_reject_chunked_and_mismatched_lengths(companion):
     credentials = sign_in(companion)
     parts = urlsplit(companion.origin)
     connection = http.client.HTTPConnection(parts.hostname, parts.port)
-    connection.request("POST", "/api/request", body=b"{}", headers={
-        "Host": parts.netloc, "Origin": companion.origin, "Content-Type": "application/json",
-        "Transfer-Encoding": "chunked", **credentials}, encode_chunked=True)
+    try:
+        connection.request("POST", "/api/request", body=b"{}", headers={
+            "Host": parts.netloc, "Origin": companion.origin, "Content-Type": "application/json",
+            "Transfer-Encoding": "chunked", **credentials}, encode_chunked=True)
+    except (BrokenPipeError, ConnectionResetError):
+        pass  # the server rejected the headers and closed before the body was written
     response = connection.getresponse()
     assert response.status == 400
     response.read()

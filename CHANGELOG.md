@@ -1,5 +1,54 @@
 # Changelog
 
+## [0.3.8] - 2026-12-10
+
+### Fixed
+
+- Core rules could be deleted by the lifecycle job. A rule counted as protected only
+  while its importance score was at least `rule_importance`, so raising that setting
+  after a rule was saved let the job re-score it and prune it. The `core` tag now
+  protects a memory in re-scoring, prune and consolidate.
+- omp and pi: `/luminary` could open a view that drew nothing and ignored every key,
+  so the terminal had to be closed. Current omp no longer exposes `tui.terminal.rows`;
+  the inspector now reads the terminal height through a helper that falls back to
+  `terminal.size()`, then stdout, then 24 rows, and cannot throw.
+- Keyword search read every row when a query contained a hyphenated or dotted word
+  such as "long-term" or "e.g." (1.5 s at 20,000 memories). The extra exact-match
+  search is now bounded by the result limit (60 ms for the same query).
+- A recall that found nothing on a large store took 5 to 8 seconds (20,000 memories,
+  768-dimension embeddings), which the new 2.5 second budget then dropped on every turn.
+  The second search pass that runs when a page fills with ineligible rows now reads at
+  most 2,000 rows instead of every row, and the scope setting is no longer re-resolved
+  for each candidate row. The same query now takes about 1 second. Vector search also
+  decodes embeddings in one pass instead of one by one (about 12% faster at 100,000 memories).
+- The persistent bridge keeps working when the embedding model cannot be loaded
+  (offline, bad cache): the warm-up reports the error and the process stays up.
+
+### Changed
+
+- Faster first token on pi, omp and OpenCode. Every request used to start a fresh
+  Python process (about 1.1 s) and load the embedding model again (about 3.4 s)
+  before the model request could leave. Reads (`core`, `recall`, `activity`) now go to
+  one long-lived `bridge --serve` process per host that serves only reads and keeps the model
+  loaded: a warm recall measured 26 to 50 ms and `core` a few milliseconds on a small
+  store. Writes still use a fresh process. If the persistent process cannot start,
+  dies or times out, the adapter falls back to the one-shot process.
+- A turn waits at most 2.5 seconds for recall. A slower recall (the first one, while
+  the model is still loading) is skipped for that turn; `core` is never skipped.
+- The persistent process starts with the session, exits with the host, and is released
+  after ten idle minutes. With the default model loaded it holds about 1.4 GB, per open
+  host session. The first run downloads the embedding model, as the first recall always did.
+- The embedding runtime is imported only when a vector is needed. A one-shot `core`
+  call dropped from 1.1 s to 0.5 s.
+- `luminary.env` edits still apply on the next call: the persistent process resets
+  its `LUMINARY_*` environment for every request.
+
+### Removed
+
+- `scan_embeddings` and `scan_embeddings_matrix` on the SQLite backend. Nothing called
+  them, and their docstrings described a fast path that the code did not use.
+
+
 ## [0.3.7] - 2026-12-10
 
 

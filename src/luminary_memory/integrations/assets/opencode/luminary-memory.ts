@@ -12,6 +12,7 @@ import { createInspectorTransport } from "../common/inspector-transport.js"
 import type { ConsoleResult } from "../common/console-contract.js"
 import { bridgeEnvironment, nativeUserSource, type RememberSource } from "../common/bridge-source.js"
 import { ensureBridgePython, resolveBridgePython } from "../common/bridge-launch.js"
+import { warmCall, warmUp } from "../common/warm-bridge.js"
 
 type Reply = {
   ok: boolean
@@ -30,6 +31,7 @@ type Turn = {
   controller: AbortController
   core: Promise<Reply>
   recall: Promise<Reply>
+  recallInTime?: Promise<Reply>
   retention?: Promise<void>
   lastRetention?: Reply
   touched: number
@@ -49,6 +51,32 @@ const SETUP_MESSAGE_PREFIX = "luminary:setup:"
 function failure(reason: string, message: string, status = "error"): Reply {
   return { ok: status === "skipped", status, reason, message, context: "", memories: [], stored: 0, deleted: 0 }
 }
+
+function toReply(reply: Record<string, unknown>): Reply | undefined {
+  if (!reply || typeof reply.ok !== "boolean" || typeof reply.status !== "string") return
+  return {
+    ok: reply.ok,
+    status: reply.status,
+    reason: typeof reply.reason === "string" ? reply.reason : "",
+    message: typeof reply.message === "string" ? reply.message : "",
+    context: typeof reply.context === "string" ? reply.context : "",
+    memories: Array.isArray(reply.memories) ? reply.memories : [],
+    stored: Number.isSafeInteger(reply.stored) && (reply.stored as number) >= 0 ? reply.stored as number : 0,
+    deleted: Number.isSafeInteger(reply.deleted) && (reply.deleted as number) >= 0 ? reply.deleted as number : 0,
+  }
+}
+
+// How long a turn waits for recall before it goes out without it. Core is never waited on this way.
+const RECALL_BUDGET_MS = 2500
+const READS = new Set(["core", "recall", "activity"])
+const withinBudget = (recall: Promise<Reply>): Promise<Reply> => {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<Reply>((done) => {
+    timer = setTimeout(() => done(failure("late", "Luminary recall was still loading; this turn went without it.", "skipped")), RECALL_BUDGET_MS)
+  })
+  return Promise.race([recall, late]).finally(() => clearTimeout(timer))
+}
+const warmKey = () => `opencode:${resolveBridgePython("opencode", INSTALLED_PYTHON)}`
 
 function bridge(request: Record<string, unknown>, native: { workspace: string; sessionID: string }, timeout: number, signal?: AbortSignal, source?: RememberSource, healed = false): Promise<Reply> {
   const payload = JSON.stringify(request)
@@ -118,20 +146,8 @@ function bridge(request: Record<string, unknown>, native: { workspace: string; s
         return chunks.length ? finish(failed) : fail(failed, `exit ${code}`)
       }
       try {
-        const reply = JSON.parse(Buffer.concat(chunks).toString("utf8"))
-        if (!reply || typeof reply !== "object" || typeof reply.ok !== "boolean" || typeof reply.status !== "string") {
-          return finish(failure("invalid_response", "Luminary bridge returned an invalid response."))
-        }
-        finish({
-          ok: reply.ok,
-          status: reply.status,
-          reason: typeof reply.reason === "string" ? reply.reason : "",
-          message: typeof reply.message === "string" ? reply.message : "",
-          context: typeof reply.context === "string" ? reply.context : "",
-          memories: Array.isArray(reply.memories) ? reply.memories : [],
-          stored: Number.isSafeInteger(reply.stored) && reply.stored >= 0 ? reply.stored : 0,
-          deleted: Number.isSafeInteger(reply.deleted) && reply.deleted >= 0 ? reply.deleted : 0,
-        })
+        const reply = toReply(JSON.parse(Buffer.concat(chunks).toString("utf8")))
+        finish(reply ?? failure("invalid_response", "Luminary bridge returned an invalid response."))
       } catch {
         finish(failure("invalid_json", "Luminary bridge returned invalid JSON."))
       }
@@ -157,6 +173,8 @@ export default Plugin.define({
   async setup(ctx) {
     const controller = new AbortController()
     const turns = new Map<string, Turn>()
+    // Load the embedding model now so the first recall is not the one that pays for it.
+    warmUp({ key: warmKey(), python: resolveBridgePython("opencode", INSTALLED_PYTHON), cwd: ctx.location.directory, timeoutMs: 120000 })
     let streamFailure: Reply | undefined
     const status = (reply: Reply) => ({ ok: reply.ok, status: reply.status, reason: reply.reason, stored: reply.stored, deleted: reply.deleted })
     const forgetTurn = (sessionID: string) => {
@@ -242,8 +260,15 @@ export default Plugin.define({
       if (!sessionID || !isAbsolute(workspace)) {
         return Promise.resolve(failure("missing_scope", "A native session ID and absolute workspace are required."))
       }
-      return bridge({ ...fields, action, agent: "opencode", workspace, session_id: sessionID },
-        { workspace, sessionID }, action === "turn" ? 60000 : action === "recall" ? 10000 : 30000, signal, source)
+      const request = { ...fields, action, agent: "opencode", workspace, session_id: sessionID }
+      const oneShot = () => bridge(request, { workspace, sessionID }, action === "turn" ? 60000 : action === "recall" ? 10000 : 30000, signal, source)
+      if (!READS.has(action) || source) return oneShot()
+      // Reads use the warm child when it is usable; anything else falls back to a one-shot process.
+      return warmCall({
+        key: warmKey(), python: resolveBridgePython("opencode", INSTALLED_PYTHON), cwd: workspace, request,
+        context: { agent: "opencode", workspace, session_id: sessionID },
+        timeoutMs: action === "recall" ? 30000 : 15000, signal, onlyIfIdle: action !== "recall",
+      }).then((reply) => (reply && toReply(reply)) || oneShot())
     }
     const runTool = async (action: string, fields: Record<string, unknown>, context: ToolContext) => {
       const signal = AbortSignal.any([controller.signal, context.signal])
@@ -349,7 +374,9 @@ export default Plugin.define({
           }
           turns.set(event.sessionID, turn)
         }
-        const [core, recall] = await Promise.all([turn.core, turn.recall])
+        // The host may rebuild one request several times; the recall wait is decided once per turn.
+        turn.recallInTime ??= withinBudget(turn.recall)
+        const [core, recall] = await Promise.all([turn.core, turn.recallInTime])
         if (turns.get(event.sessionID) !== turn) return
         const injected: { id: string; role: "user"; content: { type: "text"; text: string }[] }[] = []
         if (!core.ok && !turn.notified) {

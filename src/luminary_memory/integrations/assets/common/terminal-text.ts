@@ -68,3 +68,12 @@ export function truncateToWidth(text: string, width: number): string {
   }
   return out + '\u2026' + (all.some(piece => !piece.columns) ? `${ESC}[0m` : '');
 }
+
+/** Terminal height across host releases: `terminal.rows`, `terminal.size().rows`, then stdout, never a throw. */
+export function terminalRows(tui: unknown): number {
+  const t = (tui as { terminal?: { rows?: unknown; size?: () => { rows?: unknown } } } | undefined)?.terminal;
+  let rows: unknown = t?.rows;
+  if (typeof rows !== 'number') { try { rows = t?.size?.().rows; } catch { rows = undefined; } }
+  if (typeof rows !== 'number') rows = process.stdout.rows;
+  return typeof rows === 'number' && rows > 0 ? rows : 24;
+}

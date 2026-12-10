@@ -5,9 +5,9 @@ import { Type } from "typebox";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { registerPiInspector } from "./inspector.js";
 import { nativeUserSource } from "../common/bridge-source.js";
-import { bridge as callBridge, failure, validate, type Action, type Arguments, type Reply } from "../common/native-bridge.js";
+import { RECALL_BUDGET_MS, bridge as callBridge, failure, prewarm, validate, within, type Action, type Arguments, type Reply } from "../common/native-bridge.js";
 
-type PendingTurn = { session: string; workspace: string; user: string; core?: Promise<Reply>; recall?: Promise<Reply>; reported?: boolean };
+type PendingTurn = { session: string; workspace: string; user: string; core?: Promise<Reply>; recall?: Promise<Reply>; recallInTime?: Promise<Reply>; reported?: boolean };
 const HELP = "/luminary recall Q | remember TEXT | forget ID | core ID | uncore ID | activity";
 const CORE_MESSAGE_TYPE = "luminary_core";
 const RECALL_MESSAGE_TYPE = "luminary_recall";
@@ -32,6 +32,7 @@ export default function luminary(pi: ExtensionAPI) {
 
   pi.on("session_start", async (_event, ctx) => {
     pending = undefined;
+    prewarm("pi", ctx);
     if (ctx.hasUI) ctx.ui.setStatus("luminary", "Luminary ready");
   });
   pi.on("session_shutdown", async () => { pending = undefined; });
@@ -50,9 +51,11 @@ export default function luminary(pi: ExtensionAPI) {
       (message.customType === CORE_MESSAGE_TYPE || message.customType === RECALL_MESSAGE_TYPE)));
     const turn = pending;
     if (!turn || turn.session !== ctx.sessionManager.getSessionId() || turn.workspace !== resolve(ctx.cwd)) return { messages };
+    // The host may rebuild one request several times; the recall wait is decided once per turn.
+    turn.recallInTime ??= within(turn.recall ?? Promise.resolve(failure("Luminary recall request was not started")), RECALL_BUDGET_MS, "recall");
     const [core, recall] = await Promise.all([
       turn.core ?? Promise.resolve(failure("Luminary core request was not started")),
-      turn.recall ?? Promise.resolve(failure("Luminary recall request was not started")),
+      turn.recallInTime,
     ]);
     if (pending !== turn || turn.session !== ctx.sessionManager.getSessionId() || turn.workspace !== resolve(ctx.cwd)) return { messages };
     // Hosts may rebuild one request several times; status is a per-turn report.

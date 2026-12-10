@@ -8,6 +8,7 @@ isolation semantics.
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 from typing import Any
 
@@ -41,7 +42,13 @@ def _file_scope_mode(env) -> str:
     environment. Cached by modification time because every scoped read asks."""
     from luminary_memory.config import CONFIG_FILE_ENV, _resolve_config_path, load_config_file
 
-    target = _resolve_config_path(None, env)
+    # Resolving the path (expanduser) is the slow part and recall asks per row, so keep it
+    # until the variables it reads change. The file itself is still checked by mtime below.
+    key = (env.get(CONFIG_FILE_ENV, ""), os.environ.get("HOME"), os.environ.get("USERPROFILE"))
+    if _file_cache.get("key") != key:
+        _file_cache.clear()
+        _file_cache.update(key=key, target=_resolve_config_path(None, env))
+    target = _file_cache["target"]
     try:
         stamp = (str(target), target.stat().st_mtime_ns) if target else None
     except OSError:
