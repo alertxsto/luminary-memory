@@ -149,3 +149,21 @@ def test_curation_needs_an_endpoint_on_a_host_that_cannot_use_its_own_model(adap
     assert not path.exists()  # nothing was written
     _apply(adapter, {"ingest_llm": True, "llm_base_url": "https://llm.example/v1"})  # together is fine
     assert adapter.read()["values"]["ingest_llm"] is True
+
+
+def test_scope_mode_lookup_is_cheap_enough_to_run_per_row(tmp_path, monkeypatch):
+    # Recall checks scope for every candidate row (80,000 times on a 20,000-memory
+    # store). Resolving the settings path each time cost 60 microseconds a call.
+    from pathlib import Path
+
+    monkeypatch.delenv("LUMINARY_SCOPE_MODE", raising=False)
+    monkeypatch.setenv("LUMINARY_CONFIG_FILE", str(tmp_path / "luminary.env"))
+    (tmp_path / "luminary.env").write_text("LUMINARY_SCOPE_MODE=user\n")
+    calls = []
+    real = Path.expanduser
+    monkeypatch.setattr(Path, "expanduser", lambda self: calls.append(1) or real(self))
+
+    for _ in range(500):
+        assert normalize_scope({"user_id": "u", "workspace_id": "w"})["workspace_id"] == "shared"
+
+    assert len(calls) < 5, len(calls)

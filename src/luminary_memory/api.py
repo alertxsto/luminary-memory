@@ -235,6 +235,8 @@ if TYPE_CHECKING:
     from luminary_memory.backends.base import MemoryBackend
 
 
+_WIDEN_LIMIT = 2000
+
 class MemoryClient:
     def __init__(
         self,
@@ -2176,7 +2178,9 @@ class MemoryClient:
                 for rows in raw_strategies
             )
         ):
-            for index, (name, fn) in enumerate(_strategy_calls(None)):
+            # shortcut: widen to 2,000 rows, not every row; a miss used to decode the whole
+            # store (6 s at 20,000 memories). Raise it if eligible rows sit deeper than that.
+            for index, (name, fn) in enumerate(_strategy_calls(_WIDEN_LIMIT)):
                 if not raw_strategies[index]:
                     continue
                 try:
