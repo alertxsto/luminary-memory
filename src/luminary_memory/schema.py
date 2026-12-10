@@ -244,6 +244,12 @@ def init_schema(conn: sqlite3.Connection) -> None:
         "ON memories(user_id, workspace_id, agent_id, session_id)"
     )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_memories_status ON memories(status)")
+    # top_by_importance (core and query expansion) walks this in order and stops at LIMIT;
+    # without it SQLite sorted every memory in the scope on each call.
+    conn.execute(
+        "CREATE INDEX IF NOT EXISTS idx_memories_scope_importance "
+        "ON memories(user_id, workspace_id, agent_id, importance DESC, access_count DESC, id DESC)"
+    )
     conn.execute(
         "CREATE INDEX IF NOT EXISTS idx_memories_claim "
         "ON memories(user_id, workspace_id, claim_key, status)"
