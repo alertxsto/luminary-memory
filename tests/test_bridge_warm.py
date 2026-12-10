@@ -174,3 +174,15 @@ def test_serve_speaks_utf8_whatever_the_locale(tmp_path):
     out = subprocess.run([sys.executable, "-m", "luminary_memory.integrations", "bridge", "--serve"],
                          input=frame.encode("utf-8"), capture_output=True, env=env, timeout=60, check=False)
     assert json.loads(out.stdout.decode("utf-8"))["id"] == "é"
+
+
+def test_serve_command_answers_core_and_exits_when_stdin_closes(tmp_path):
+    # The real command line, not serve() directly: wiring, stream setup, exit on EOF.
+    env = {**os.environ, "LUMINARY_DB_PATH": str(tmp_path / "m.db"), "LUMINARY_CONFIG_FILE": "none"}
+    ctx = {"agent": "omp", "workspace": str(tmp_path), "session_id": "s"}
+    frame = json.dumps({"id": 1, "request": {**ctx, "action": "core"}, "context": ctx}) + "\n"
+    out = subprocess.run([sys.executable, "-m", "luminary_memory.integrations", "bridge", "--serve"],
+                         input=frame.encode("utf-8"), capture_output=True, env=env, timeout=90, check=False)
+    reply = json.loads(out.stdout.decode("utf-8"))
+    assert out.returncode == 0
+    assert reply["id"] == 1 and reply["response"]["ok"] is True

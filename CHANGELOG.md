@@ -28,15 +28,15 @@
 - Faster first token on pi, omp and OpenCode. Every request used to start a fresh
   Python process (about 1.1 s) and load the embedding model again (about 3.4 s)
   before the model request could leave. Reads (`core`, `recall`, `activity`) now go to
-  one long-lived read-only `bridge --serve` process per host that keeps the model
+  one long-lived `bridge --serve` process per host that serves only reads and keeps the model
   loaded: a warm recall measured 26 to 50 ms and `core` a few milliseconds on a small
   store. Writes still use a fresh process. If the persistent process cannot start,
   dies or times out, the adapter falls back to the one-shot process.
 - A turn waits at most 2.5 seconds for recall. A slower recall (the first one, while
   the model is still loading) is skipped for that turn; `core` is never skipped.
 - The persistent process starts with the session, exits with the host, and is released
-  after ten idle minutes, which frees the memory the model uses. The first run
-  downloads the embedding model, as the first recall always did.
+  after ten idle minutes. With the default model loaded it holds about 1.4 GB, per open
+  host session. The first run downloads the embedding model, as the first recall always did.
 - The embedding runtime is imported only when a vector is needed. A one-shot `core`
   call dropped from 1.1 s to 0.5 s.
 - `luminary.env` edits still apply on the next call: the persistent process resets

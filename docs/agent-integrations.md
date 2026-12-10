@@ -451,9 +451,13 @@ read actions (`core`, `recall`, `activity`) and send writes (`remember`, `forget
 - If the persistent process cannot start, dies or times out, the adapter falls
   back to the one-shot process, so recall keeps working, only slower.
 - The process exits when the host exits, and after ten minutes without a request
-  it is released, which frees the memory the model uses.
-- It is read-only: it refuses every write action, and identity (agent, workspace,
-  session) still comes only from the adapter, never from model input.
+  it is released. With the model loaded it holds about 1.4 GB of memory (measured
+  with the default multilingual model), and each open host session has its own, so
+  three hosts open at once hold about 4 GB.
+- It serves only `core`, `recall` and `activity` and refuses every write action.
+  A recall still records which memories it returned (access counts), the same as the
+  one-shot process. Identity (agent, workspace, session) comes only from the
+  adapter, never from model input.
 
 ## Use
 
