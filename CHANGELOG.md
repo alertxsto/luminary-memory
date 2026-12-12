@@ -1,5 +1,19 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+
+- Hermes: choosing shared scope in one profile no longer changes any other profile. The
+  provider used to write `LUMINARY_SCOPE_MODE` into the process environment, and one
+  gateway process can serve several profiles, so every profile left on the default
+  switched to the shared `~/.luminary/memory.db` and the OS user id, and kept it. The mode
+  now belongs to each provider instance and its own settings (`Settings.scope_mode`).
+- **Behaviour change:** in Hermes an empty `scope_mode` now means isolated. It used to
+  follow `LUMINARY_SCOPE_MODE` and `luminary.env`; set `scope_mode` to `user` in the
+  profile's own Hermes config to share. pi, omp, OpenCode and the CLI still follow
+  `LUMINARY_SCOPE_MODE`.
+
 ## [0.3.9] - 2026-12-10
 
 ### Changed

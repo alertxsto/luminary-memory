@@ -323,6 +323,9 @@ class Settings:
     scope_include_global: bool = field(
         default_factory=lambda: _env_bool("LUMINARY_SCOPE_INCLUDE_GLOBAL", False)
     )
+    # "isolated" or "user" fixes the scope mode for clients built from these settings, whatever the
+    # process environment says. None follows LUMINARY_SCOPE_MODE, as the CLI and native bridges do.
+    scope_mode: str | None = None
     abstention_min_confidence: float = field(
         default_factory=lambda: _env_float(
             "LUMINARY_ABSTENTION_MIN_CONFIDENCE",
@@ -400,6 +403,7 @@ class Settings:
             "evidence_max_rows": self.evidence_max_rows,
             "strict_recall": self.strict_recall,
             "scope_include_global": self.scope_include_global,
+            "scope_mode": self.scope_mode,
             "abstention_min_confidence": self.abstention_min_confidence,
             "abstention_min_margin": self.abstention_min_margin,
             "evidence_required": self.evidence_required,

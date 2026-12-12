@@ -30,7 +30,8 @@ _DEFAULTS: dict = {
     "retain_user_prefix": "User",
     "retain_assistant_prefix": "Assistant",
     "ingest_llm": False,
-    # "" follows LUMINARY_SCOPE_MODE / ~/.luminary/luminary.env; "isolated" or "user" overrides it.
+    # "user" shares one memory across this user's agents and workspaces; "" and "isolated" keep this
+    # profile's own store. Only this profile's config decides: the process environment is not read.
     "scope_mode": "",
     "llm_base_url": "",
     "llm_model": "",

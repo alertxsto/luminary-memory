@@ -36,7 +36,8 @@ def resolve_context(client, native: Mapping, *, initialize: bool = False) -> Tru
     values["workspace_id"] = record_workspace.strip()
     # The client's scope is normalized (shared scope collapses workspace and agent), so the native
     # identity is compared in the same form.
-    expected = normalize_scope({field: values[field] for field in ("user_id", "workspace_id", "agent_id")})
+    expected = normalize_scope({field: values[field] for field in ("user_id", "workspace_id", "agent_id")},
+                               mode=client.settings.scope_mode)
     for bound in ("user_id", "workspace_id", "agent_id"):
         if client.scope.get(bound) and client.scope[bound] != expected[bound]:
             raise PermissionError("native identity disagrees with configured binding")

@@ -26,7 +26,7 @@ from luminary_memory.api import MemoryClient
 from luminary_memory.config import Settings
 from luminary_memory.lifecycle.validity import is_current
 from luminary_memory.recall.filters import is_noise_memory
-from luminary_memory.scope import memory_matches_scope, scope_mode
+from luminary_memory.scope import memory_matches_scope, normalize_scope
 
 from .activity import operation_snapshot
 from .config import _DEFAULTS, load_config, save_config
@@ -291,8 +291,6 @@ class LuminaryMemoryProvider(MemoryProvider):
         self._hermes_home = str(hermes_home)
         self._log = _setup_logger(self._hermes_home)
         self._config = load_config(self._hermes_home)
-        if self._config.get("scope_mode") in ("isolated", "user"):
-            os.environ["LUMINARY_SCOPE_MODE"] = self._config["scope_mode"]
         # The host binds profile credentials on this call. Never read another
         # profile's process environment or persist the resolved credential.
         try:
@@ -412,6 +410,7 @@ class LuminaryMemoryProvider(MemoryProvider):
             strict_recall=True,
             evidence_required=True,
             rule_auto_replace=False,
+            scope_mode=self._scope_mode,
         )
         for key in (
             "recall_min_score",
@@ -460,11 +459,22 @@ class LuminaryMemoryProvider(MemoryProvider):
                    if usage is not None and usage.total_tokens else None)
         return result.text, payload
 
-    @staticmethod
-    def _shared_user_id(user_id: str, platform: str) -> str:
+    @property
+    def _scope_mode(self) -> str:
+        """``user`` only when THIS profile's own config says so. One gateway serves several
+        profiles, so an empty value is isolated, never whatever the process environment or
+        another profile chose; nothing here writes the environment."""
+        return "user" if str(self._config.get("scope_mode") or "").strip().lower() == "user" else "isolated"
+
+    def _normalized_scope(self, **extra: str) -> dict[str, str]:
+        """This profile's identity in storage form (the form its client binds), for lookups
+        made outside the client."""
+        return normalize_scope({**self._scope, **extra}, mode=self._scope_mode)
+
+    def _shared_user_id(self, user_id: str, platform: str) -> str:
         """Shared memory must name the same user as the pi, omp and OpenCode bridge does:
         ``LUMINARY_USER_ID``, else the OS user. Chat platforms keep their own ids."""
-        if scope_mode() != "user":
+        if self._scope_mode != "user":
             return user_id
         from luminary_memory.config import _settings_env
 
@@ -478,7 +488,7 @@ class LuminaryMemoryProvider(MemoryProvider):
 
     def _resolve_db_path(self) -> str:
         cfg_path = self._config.get("db_path", "") or ""
-        if not cfg_path and scope_mode() == "user":
+        if not cfg_path and self._scope_mode == "user":
             # One memory across harnesses needs the one store they all open.
             from luminary_memory.config import _settings_env
 
@@ -995,8 +1005,7 @@ class LuminaryMemoryProvider(MemoryProvider):
         if not sid or self._client is None:
             return ""
 
-        scope = dict(self._scope)
-        scope["session_id"] = sid
+        scope = self._normalized_scope(session_id=sid)
         client, close_after = self._episode_client()
         if client is None:
             return ""
@@ -1197,7 +1206,7 @@ class LuminaryMemoryProvider(MemoryProvider):
         if self._scope:
             return memory_matches_scope(
                 memory,
-                self._scope,
+                self._normalized_scope(),
                 include_global=False,
                 active_only=False,
             )
@@ -1361,7 +1370,7 @@ class LuminaryMemoryProvider(MemoryProvider):
                     finder = getattr(client.backend, "find_by_claim_key", None)
                     try:
                         existing_claims = (
-                            finder(capture_claim_key, scope=self._scope)
+                            finder(capture_claim_key, scope=self._normalized_scope())
                             if callable(finder)
                             else []
                         )
@@ -2330,7 +2339,7 @@ class LuminaryMemoryProvider(MemoryProvider):
         points outside HERMES_HOME needs to be declared.
         """
         cfg_path = self._config.get("db_path", "") or ""
-        if not cfg_path and scope_mode() == "user":
+        if not cfg_path and self._scope_mode == "user":
             # Shared scope keeps the store beside the other harnesses, outside HERMES_HOME.
             cfg_path = self._resolve_db_path()
         if not cfg_path:

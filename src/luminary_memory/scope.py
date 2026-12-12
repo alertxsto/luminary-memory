@@ -62,13 +62,26 @@ def _file_scope_mode(env) -> str:
     return _file_cache["value"]
 
 
-def normalize_scope(scope: Mapping[str, Any] | None) -> dict[str, str]:
+class _Scope(dict):
+    """A scope already normalized under one mode. Normalizing it again changes nothing, so a
+    client bound to one mode keeps it however many times its scope is passed back through
+    :func:`normalize_scope`, whatever mode the process environment names."""
+
+    __slots__ = ()
+
+
+def normalize_scope(scope: Mapping[str, Any] | None, *, mode: str | None = None) -> dict[str, str]:
     """Return non-empty identity fields with stable string values.
 
     Every read, write and match goes through here, so in ``user`` mode the workspace and
     agent collapse to one shared value for all of them at once. The caller's own identity
     checks keep using the raw scope; only storage and lookup keys change.
+
+    ``mode`` (``isolated`` or ``user``) fixes the mode for this call; omitted, it follows
+    :func:`scope_mode`. A scope this function returned is passed through unchanged.
     """
+    if isinstance(scope, _Scope):
+        return _Scope(scope)
     if not scope:
         return {}
     out: dict[str, str] = {}
@@ -76,11 +89,11 @@ def normalize_scope(scope: Mapping[str, Any] | None) -> dict[str, str]:
         value = scope.get(field)
         if value is not None and str(value).strip():
             out[field] = str(value)
-    if "user_id" in out and scope_mode() == "user":
+    if "user_id" in out and (mode or scope_mode()) == "user":
         for field in _SHARED_FIELDS:
             if field in out:
                 out[field] = SHARED
-    return out
+    return _Scope(out)
 
 
 def scope_sql(
