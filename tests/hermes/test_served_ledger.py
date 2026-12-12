@@ -4,6 +4,7 @@ would only duplicate it."""
 
 from types import SimpleNamespace
 
+from luminary_memory.hermes.config import save_config
 from luminary_memory.hermes.provider import LuminaryMemoryProvider
 
 
@@ -107,7 +108,7 @@ def test_shared_scope_opens_the_store_and_user_the_native_hosts_use(tmp_path, mo
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.delenv("LUMINARY_DB_PATH", raising=False)
     monkeypatch.delenv("LUMINARY_USER_ID", raising=False)
-    monkeypatch.setenv("LUMINARY_SCOPE_MODE", "user")
+    save_config({"scope_mode": "user"}, str(tmp_path / "h"))
     p = LuminaryMemoryProvider()
     p.initialize("s1", hermes_home=str(tmp_path / "h"), platform="cli", user_id="default",
                  agent_workspace="w", agent_identity="hermes")
@@ -116,8 +117,7 @@ def test_shared_scope_opens_the_store_and_user_the_native_hosts_use(tmp_path, mo
     p.shutdown()
 
 
-def test_isolated_scope_keeps_the_hermes_profile_store(tmp_path, monkeypatch):
-    monkeypatch.setenv("LUMINARY_SCOPE_MODE", "isolated")
+def test_isolated_scope_keeps_the_hermes_profile_store(tmp_path):
     p = _provider(tmp_path)
     assert p._resolve_db_path() == str(tmp_path / "luminary" / "memory.db")
     assert p._scope["user_id"] == "u"
@@ -132,13 +132,15 @@ def test_core_written_in_hermes_reaches_pi_under_shared_scope(tmp_path, monkeypa
     monkeypatch.setenv("HOME", str(tmp_path / "home"))
     monkeypatch.delenv("LUMINARY_DB_PATH", raising=False)
     monkeypatch.delenv("LUMINARY_USER_ID", raising=False)
-    monkeypatch.setenv("LUMINARY_SCOPE_MODE", "user")
+    save_config({"scope_mode": "user"}, str(tmp_path / "h"))
     p = LuminaryMemoryProvider()
     p.initialize("s1", hermes_home=str(tmp_path / "h"), platform="cli", user_id="default",
                  agent_workspace="w", agent_identity="hermes")
     p._handle_core_add({"content": RULE})
     p.shutdown()
 
+    # pi is its own process, and it follows the shared scope its own environment names.
+    monkeypatch.setenv("LUMINARY_SCOPE_MODE", "user")
     project = tmp_path / "project"
     project.mkdir()
     identity = {"agent": "pi", "workspace": str(project), "session_id": "pi-1"}

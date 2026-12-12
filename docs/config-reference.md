@@ -240,7 +240,7 @@ The Luminary equivalent of Hermes `MEMORY.md`, stored in the DB.
 
 | Field | Env var | Default | Meaning |
 |-------|---------|---------|---------|
-| `scope_mode` | `LUMINARY_SCOPE_MODE` | `isolated` | `isolated` keeps each workspace and agent separate. `user` shares one memory across all of a user's workspaces and agents; different users stay separate. Hermes then opens `~/.luminary/memory.db` (or `LUMINARY_DB_PATH`) and uses `LUMINARY_USER_ID` or the OS user on the CLI, so every harness reads the same store. Editable in every inspector. |
+| `scope_mode` | `LUMINARY_SCOPE_MODE` | `isolated` | `isolated` keeps each workspace and agent separate. `user` shares one memory across all of a user's workspaces and agents; different users stay separate. Hermes then opens `~/.luminary/memory.db` (or `LUMINARY_DB_PATH`) and uses `LUMINARY_USER_ID` or the OS user on the CLI, so every harness reads the same store. Hermes takes the mode from each profile's own `scope_mode` instead of this variable. Editable in every inspector. |
 | `ingest_llm` | `LUMINARY_INGEST_LLM` | `false` | Enrich retained turns and run the provider's grounded incremental review (drops chit-chat, stores a factual summary, and checks for captures/corrections instead of storing raw transcript). |
 | `ingest_whitelist` | `LUMINARY_INGEST_WHITELIST` | `[]` | Comma-separated list of content prefixes/tags allowed to be ingested; empty = everything. |
 
@@ -291,7 +291,7 @@ forward-compatible. This is what the dashboard (`Settings → Memory`) and
 | `retain_every_n_turns` | `1` | Batch N turns into one store write. | ✅ |
 | `retain_user_prefix` | `User` | Structural prefix supplied to the optional curator for user content. | ✅ |
 | `retain_assistant_prefix` | `Assistant` | Structural prefix supplied to the optional curator for assistant content. | ✅ |
-| `scope_mode` | `""` | Empty follows `LUMINARY_SCOPE_MODE` / `luminary.env`; `isolated` or `user` overrides it for Hermes. | ✅ |
+| `scope_mode` | `""` | `user` shares one memory across this user's agents and workspaces. Empty and `isolated` keep this profile's own store. Only this profile's config decides; `LUMINARY_SCOPE_MODE` is not read, so one profile cannot change another. | ✅ |
 | `ingest_llm` | `false` | LLM curation on retain plus serialized post-turn reconciliation (drops chit-chat, stores factual summary, and requires current-turn evidence for mutations). | ✅ |
 | `auto_maintain` | `false` | LLM store review at session end (keeps/updates/deletes stale or duplicate facts; requires `ingest_llm`). | ✅ |
 | `consolidate_semantic` | `true` | Embedding-cosine consolidation in lifecycle. | ✅ |

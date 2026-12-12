@@ -276,7 +276,7 @@ class MemoryClient:
                 if value is not None
             }
         )
-        self.scope = normalize_scope(requested_scope)
+        self.scope = normalize_scope(requested_scope, mode=self.settings.scope_mode)
         # Never leave enricher None: ingest() calls .enrich() unconditionally.
         # Without a custom enricher, fall back to NoopEnricher (safe passthrough).
         self.enricher = enricher or NoopEnricher()
@@ -289,16 +289,15 @@ class MemoryClient:
         must never be able to switch users/workspaces by passing a different
         value to an individual operation.
         """
-        requested_scope = normalize_scope(requested)
+        requested_scope = normalize_scope(requested, mode=self.settings.scope_mode)
         for field, bound_value in self.scope.items():
             requested_value = requested_scope.get(field)
             if requested_value is not None and requested_value != bound_value:
                 raise PermissionError(
                     f"requested {field} does not match the client's bound scope"
                 )
-        merged = dict(self.scope)
-        merged.update(requested_scope)
-        return merged
+        # Normalized again, not copied: a plain dict would be read back under the process mode.
+        return normalize_scope({**self.scope, **requested_scope}, mode=self.settings.scope_mode)
 
     def _assert_mutable(self, memory: Memory) -> None:
         """Require exact ownership for mutations made by a bound client.
