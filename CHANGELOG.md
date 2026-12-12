@@ -4,13 +4,6 @@
 
 ### Added
 
-- _(fill in)_
-
-
-## [0.3.10] - 2026-12-13
-
-### Added
-
 - pi and omp: typing `/luminary` now opens a menu of its subcommands (`full`, `compact`,
   `close`, `recall`, `remember`, `forget`, `core`, `uncore`, `activity`), each with a
   one-line hint. The menu narrows as you type and steps aside once you start the argument.
