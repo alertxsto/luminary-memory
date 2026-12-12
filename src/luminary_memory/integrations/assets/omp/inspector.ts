@@ -3,12 +3,9 @@ import type { ExtensionAPI, ExtensionContext } from '@oh-my-pi/pi-coding-agent';
 import { TABS, type TabID } from '../common/console-contract.js';
 import { InspectorController } from '../common/console-controller.js';
 import { createInspectorTransport } from '../common/inspector-transport.js';
-import { inspectorActions, inspectorRows, inspectorRowContent, inspectorContextLine, confirmTerminalText, runInspectorAction, type NativeDialogs } from '../common/console-actions.js';
+import { inspectorActions, inspectorRows, inspectorRowContent, inspectorContextLine, confirmTerminalText, runInspectorAction, LIST_REPLACING_ACTIONS, type NativeDialogs } from '../common/console-actions.js';
 import { TerminalInspectorView, type InspectorIntent } from '../common/terminal-view.js';
 import { matchesKey, terminalRows, truncateToWidth } from '../common/terminal-text.js';
-
-// Actions that replace the list itself; every other action leaves the user's place in it alone.
-const NEW_RESULTS = new Set(['Search / filters', 'Next page', 'Select project']);
 
 export function registerOmpInspector(pi: ExtensionAPI) {
   // Each omp parent/child/sibling receives its own factory closure.
@@ -88,7 +85,7 @@ export function registerOmpInspector(pi: ExtensionAPI) {
       if (intent.type === 'refresh') await view.load();
       else if (intent.type === 'search') { await runInspectorAction(view, dialogs, 'Search / filters'); place = { selected: 0, offset: 0 }; }
       else if (intent.type === 'tabs') { const tab = await dialogs.select('Inspector tabs', TABS.map(t => t.label), TABS.findIndex(t => t.id === view.state.tab)); if (tab && live()) await view.selectTab(TABS.find(t => t.label === tab)!.id); }
-      else { const action = await dialogs.select('Luminary actions', inspectorActions(view, intent.row)); if (action && live()) { await runInspectorAction(view, dialogs, action, intent.row); if (NEW_RESULTS.has(action)) place = { selected: 0, offset: 0 }; } }
+      else { const action = await dialogs.select('Luminary actions', inspectorActions(view, intent.row)); if (action && live()) { await runInspectorAction(view, dialogs, action, intent.row); if (LIST_REPLACING_ACTIONS.has(action)) place = { selected: 0, offset: 0 }; } }
       if (view.state.tab !== openedOn) place = { selected: 0, offset: 0 };
     }
   };

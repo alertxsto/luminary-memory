@@ -4,20 +4,24 @@
 
 ### Added
 
-- omp: typing `/luminary` now opens a menu of its subcommands (`full`, `compact`, `close`,
-  `recall`, `remember`, `forget`, `core`, `uncore`, `activity`), each with a one-line hint.
-  The menu narrows as you type and steps aside once you start the argument.
+- pi and omp: typing `/luminary` now opens a menu of its subcommands (`full`, `compact`,
+  `close`, `recall`, `remember`, `forget`, `core`, `uncore`, `activity`), each with a
+  one-line hint. The menu narrows as you type and steps aside once you start the argument.
+- OpenCode: `/luminary` and the new `/luminary-full` (the fullscreen inspector, which had
+  no slash command) show what they open. OpenCode slash commands take no subcommand menu,
+  and recall, remember and forget stay model tools there.
 
 ### Fixed
 
-- omp inspector: a refresh, a search or any action no longer sends the selection back to the
-  top of the list; the place in the list is kept, and reset only when the list itself
-  changes (another tab, a search, the next page, another project).
-- omp inspector: the tab picker (`t`) opens on the tab you are viewing instead of the first one.
-- omp inspector: `/` no longer opens a dead-end "search" dialog on tabs that cannot search
-  (the footer already hid it there).
-- omp inspector: `c` (compact) then `/luminary full` returns to the tab you left instead of
-  staying on Activity.
+- pi and omp inspector: a refresh, a search or any action no longer sends the selection
+  back to the top of the list; the place in the list is kept, and reset only when the list
+  itself changes (another tab, a search, the next page, another project).
+- pi and omp inspector: the tab picker (`t`) opens on the tab you are viewing instead of
+  the first one (OpenCode's picker too).
+- pi, omp and OpenCode inspector: `/` no longer opens a dead-end "search" dialog on tabs
+  that cannot search (the footer already hid it there).
+- pi and omp inspector: `c` (compact) then `/luminary full` returns to the tab you left
+  instead of staying on Activity.
 - Hermes: choosing shared scope in one profile no longer changes any other profile. The
   provider used to write `LUMINARY_SCOPE_MODE` into the process environment, and one
   gateway process can serve several profiles, so every profile left on the default

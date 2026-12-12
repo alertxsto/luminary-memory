@@ -218,3 +218,18 @@ test("host keybindings drive navigation when the TUI matcher cannot", async () =
     await cleanup();
   }
 });
+
+test("the search key only acts on views that can search", async () => {
+  const { module, cleanup } = await loadView();
+  try {
+    const data = { items: [{ id: 1, content: "one" }] };
+    const memories = makeView(module.ZentuiInspectorView, { tab: "memories", status: "ok", busy: false, data });
+    memories.view.handleInput("/");
+    assert.deepEqual(memories.intents.map((intent) => intent.type), ["search"]);
+    const activity = makeView(module.ZentuiInspectorView, { tab: "activity", status: "ok", busy: false, data });
+    activity.view.handleInput("/"); // the footer hides search here, so the key must not open a dead-end dialog
+    assert.deepEqual(activity.intents, []);
+  } finally {
+    await cleanup();
+  }
+});
