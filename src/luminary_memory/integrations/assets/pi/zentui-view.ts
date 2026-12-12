@@ -91,7 +91,7 @@ export class ZentuiInspectorView {
     } else if (pageDown) {
       this.selected = rows.length ? Math.min(rows.length - 1, this.selected + 10) : this.offset + 10;
     } else if (confirm) this.finish({ type: "actions", row: rows[this.selected] });
-    else if (data === "/") this.finish({ type: "search" });
+    else if (data === "/" && inspectorCanSearch(this.controller)) this.finish({ type: "search" });
     else if (data === "r") this.finish({ type: "refresh" });
     else if (data === "t") this.finish({ type: "tabs" });
     else if (data === "c") this.finish({ type: "compact" });

@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@oh-my-pi/pi-coding-agent";
 import { registerOmpInspector } from "./inspector.js";
 import { nativeUserSource } from "../common/bridge-source.js";
+import { luminaryCompletions } from "../common/slash-completions.js";
 import { RECALL_BUDGET_MS, bridge as callBridge, failure, prewarm, validate, within, type Action, type Arguments, type Reply } from "../common/native-bridge.js";
 
 type PendingTurn = { session: string; workspace: string; user: string; core?: Promise<Reply>; recall?: Promise<Reply>; recallInTime?: Promise<Reply>; reported?: boolean };
@@ -108,6 +109,7 @@ export default function luminary(pi: ExtensionAPI) {
 
   pi.registerCommand("luminary", {
     description: "Open native memory inspector (full, compact, close), or recall/remember/forget/core/uncore/activity",
+    getArgumentCompletions: luminaryCompletions,
     handler: async (raw, ctx) => {
       const input = raw.trim();
       if (!input || /^(full|compact|close)$/.test(input)) { await inspect(ctx, input || "full"); return; }

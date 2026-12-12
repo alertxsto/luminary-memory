@@ -29,7 +29,7 @@ function Inspector(props: { panel: PanelInput }) {
   let disposed = false;
   const dialogs: NativeDialogs = {
     input: (title, value) => context.ui.dialog.prompt({ title, value }),
-    select: (title, choices) => context.ui.dialog.select({ title, options: choices.map(value => ({ title: value, value })) }),
+    select: (title, choices, initialIndex) => context.ui.dialog.select({ title, options: choices.map(value => ({ title: value, value })), ...(initialIndex === undefined ? {} : { current: choices[initialIndex] }) }),
     confirm: (title, message) => reviewDialog(context, title, message, true),
     show: async (title, message) => { await reviewDialog(context, title, message); },
   };
@@ -68,7 +68,7 @@ function Inspector(props: { panel: PanelInput }) {
     } finally { interacting = false; }
   };
   const moveTab = (direction: number) => { const index = TABS.findIndex(t => t.id === state().tab); setSelected(0); setScroll(0); void controller.selectTab(TABS[(index + direction + TABS.length) % TABS.length].id); };
-  const chooseTab = async () => { const version = controller.contextVersion; const selectedTab = await dialogs.select('Inspector tabs', TABS.map(t => t.label)); if (!disposed && version === controller.contextVersion && selectedTab) { setSelected(0); setScroll(0); await controller.selectTab(TABS.find(t => t.label === selectedTab)!.id); } };
+  const chooseTab = async () => { const version = controller.contextVersion; const selectedTab = await dialogs.select('Inspector tabs', TABS.map(t => t.label), TABS.findIndex(t => t.id === state().tab)); if (!disposed && version === controller.contextVersion && selectedTab) { setSelected(0); setScroll(0); await controller.selectTab(TABS.find(t => t.label === selectedTab)!.id); } };
   const move = (direction: number) => { const next = Math.max(0, Math.min(rows().length - 1, selected() + direction)); setSelected(next); if (next < scroll()) setScroll(next); else if (next >= scroll() + visibleRows()) setScroll(next - visibleRows() + 1); };
   context.keymap.layer(() => ({
     enabled: props.panel.focused,
@@ -82,7 +82,7 @@ function Inspector(props: { panel: PanelInput }) {
       { bind: 'down', title: 'Next record', run: () => move(1) },
       { bind: 'enter', title: 'Memory actions', run: act },
       { bind: 'a', title: 'Memory actions', run: act },
-      { bind: '/', title: 'Search memory', run: () => runInspectorAction(controller, dialogs, 'Search / filters') },
+      { bind: '/', title: 'Search memory', run: () => inspectorCanSearch(controller) ? runInspectorAction(controller, dialogs, 'Search / filters') : false },
       { bind: 'r', title: 'Refresh memory', run: async () => { await controller.load(); } },
       { bind: 'ctrl+c', title: 'Cancel memory operation', run: () => controller.cancel() },
     ],
@@ -109,8 +109,8 @@ export default Plugin.define({
   setup(context) {
     const remove = context.ui.slot({ append: 'session.panel', render: panel => <Show when={panel.name === 'luminary.inspector'}><Inspector panel={panel} /></Show> });
     context.keymap.layer(() => ({ mode: 'global', commands: [
-      { id: 'luminary.inspect', title: 'Inspect Luminary memory', palette: true, slash: { name: 'luminary' }, bind: 'ctrl+alt+m', run: () => { if (!context.ui.panel.open('luminary.inspector', { presentation: 'panel' })) context.ui.toast.show({ message: 'Open a native session before inspecting memory.', variant: 'warning' }); } },
-      { id: 'luminary.inspect.full', title: 'Luminary memory fullscreen', palette: true, run: () => { context.ui.panel.open('luminary.inspector', { presentation: 'fullscreen' }); } },
+      { id: 'luminary.inspect', title: 'Inspect Luminary memory', description: 'Open the memory inspector in a panel beside the session', palette: true, slash: { name: 'luminary' }, bind: 'ctrl+alt+m', run: () => { if (!context.ui.panel.open('luminary.inspector', { presentation: 'panel' })) context.ui.toast.show({ message: 'Open a native session before inspecting memory.', variant: 'warning' }); } },
+      { id: 'luminary.inspect.full', title: 'Luminary memory fullscreen', description: 'Open the memory inspector fullscreen: all tabs, per-record permissions and actions', palette: true, slash: { name: 'luminary-full' }, run: () => { context.ui.panel.open('luminary.inspector', { presentation: 'fullscreen' }); } },
     ] }));
     return () => { context.ui.panel.close(); remove(); };
   },
