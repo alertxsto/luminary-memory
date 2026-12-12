@@ -1,11 +1,16 @@
 # Changelog
 
-## [0.3.10] - 2026-12-13
+## [0.3.11] - 2026-12-13
 
-### Added
+### Fixed
 
-- _(fill in)_
-
+- The pi, omp and OpenCode npm packages were not published for 0.3.10. The release run
+  stopped after PyPI, before npm, because the changelog had two 0.3.10 headings and the
+  release notes could not be written. 0.3.11 carries exactly the 0.3.10 changes, so it is
+  the first npm release since 0.3.9: the `/luminary` menu and inspector fixes in pi, omp and
+  OpenCode below reach npm users with it. PyPI already has 0.3.10 with the same Python code.
+- The changelog now has a test that fails on duplicate version headings, so a release can no
+  longer reach PyPI and then fail to write its notes.
 
 ## [0.3.10] - 2026-12-13
 
