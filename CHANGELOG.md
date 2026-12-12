@@ -1,6 +1,13 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.10] - 2026-12-13
+
+### Added
+
+- _(fill in)_
+
+
+## [0.3.10] - 2026-12-13
 
 ### Added
 
