@@ -20,7 +20,7 @@ export class TerminalInspectorView {
     else if (this.key(data, 'pageUp')) { if (rows.length) this.selected = Math.max(0, this.selected - 10); else this.offset = Math.max(0, this.offset - 10); }
     else if (this.key(data, 'pageDown')) { if (rows.length) this.selected = Math.min(Math.max(0, rows.length - 1), this.selected + 10); else this.offset += 10; }
     else if (this.key(data, 'enter') || data === 'a') this.finish({ type: 'actions', row: rows[this.selected] });
-    else if (data === '/') this.finish({ type: 'search' });
+    else if (data === '/' && inspectorCanSearch(this.controller)) this.finish({ type: 'search' });
     else if (data === 'r') this.finish({ type: 'refresh' });
     else if (data === 't') this.finish({ type: 'tabs' });
     else if (data === 'c') this.finish({ type: 'compact' });

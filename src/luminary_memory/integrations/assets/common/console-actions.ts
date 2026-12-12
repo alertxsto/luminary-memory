@@ -1,7 +1,7 @@
 import { InspectorController } from './console-controller.js';
 export interface NativeDialogs {
   input(title: string, value?: string): Promise<string | undefined>;
-  select(title: string, choices: string[]): Promise<string | undefined>;
+  select(title: string, choices: string[], initialIndex?: number): Promise<string | undefined>;
   confirm(title: string, message: string): Promise<boolean>;
   show(title: string, message: string): Promise<void>;
 }

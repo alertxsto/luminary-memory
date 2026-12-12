@@ -8,6 +8,18 @@ import { RECALL_BUDGET_MS, bridge as callBridge, failure, prewarm, validate, wit
 
 type PendingTurn = { session: string; workspace: string; user: string; core?: Promise<Reply>; recall?: Promise<Reply>; recallInTime?: Promise<Reply>; reported?: boolean };
 const HELP = "/luminary recall Q | remember TEXT | forget ID | core ID | uncore ID | activity";
+// What the slash menu offers after "/luminary ". A trailing space in `value` is for subcommands that take an argument.
+const SUBCOMMANDS = [
+  { label: "full", value: "full", description: "Open the inspector: all tabs, per-record permissions and actions" },
+  { label: "compact", value: "compact", description: "Pin a small activity panel above the prompt" },
+  { label: "close", value: "close", description: "Close the inspector or the panel" },
+  { label: "recall", value: "recall ", description: "recall <query> · search your memories" },
+  { label: "remember", value: "remember ", description: "remember <text> · save a memory" },
+  { label: "forget", value: "forget ", description: "forget <id> · retract a memory" },
+  { label: "core", value: "core ", description: "core <id> · always load this memory into the prompt" },
+  { label: "uncore", value: "uncore ", description: "uncore <id> · stop always loading this memory" },
+  { label: "activity", value: "activity", description: "Show recent memory activity" },
+];
 const CORE_MESSAGE_TYPE = "luminary_core";
 const RECALL_MESSAGE_TYPE = "luminary_recall";
 
@@ -108,6 +120,12 @@ export default function luminary(pi: ExtensionAPI) {
 
   pi.registerCommand("luminary", {
     description: "Open native memory inspector (full, compact, close), or recall/remember/forget/core/uncore/activity",
+    getArgumentCompletions: (prefix: string) => {
+      if (/\S\s/.test(prefix)) return null; // a subcommand is already typed; what follows is its argument
+      const typed = prefix.trim().toLowerCase();
+      const options = SUBCOMMANDS.filter(command => command.label.startsWith(typed));
+      return options.length ? options : null;
+    },
     handler: async (raw, ctx) => {
       const input = raw.trim();
       if (!input || /^(full|compact|close)$/.test(input)) { await inspect(ctx, input || "full"); return; }

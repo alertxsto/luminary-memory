@@ -229,3 +229,15 @@ test('maintenance suggestions are previewed and never applied without owner conf
   assert.equal(calls.length, 2);
   assert.equal(controller.state.status, 'cancelled');
 });
+
+test('the search key only acts on views that can search', async () => {
+  const controller = new InspectorController({ request: async request => result(request, { items: [{ id: 1, event_id: 1, kind: 'ingest' }] }) });
+  const intents = [];
+  const view = new TerminalInspectorView(controller, (data, key) => data === key, text => text, (_role, text) => text, intent => intents.push(intent), () => {}, () => 24);
+  await controller.selectTab('memories');
+  view.handleInput('/');
+  assert.deepEqual(intents.map(intent => intent.type), ['search']);
+  await controller.selectTab('activity'); intents.length = 0;
+  view.handleInput('/'); // the footer hides search here, so the key must not open a dead-end dialog
+  assert.deepEqual(intents, []);
+});
